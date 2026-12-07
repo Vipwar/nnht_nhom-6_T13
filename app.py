@@ -277,7 +277,8 @@ class LexerHTTPHandler(BaseHTTPRequestHandler):
             if path == "/api/export-jflap":
                 stage = qs.get("stage", ["min_dfa"])[0]
                 pattern = qs.get("pattern", [None])[0]
-                expand = qs.get("expand", ["false"])[0].lower() == "true"
+                # Mặc định bung lớp ký tự (đúng ngữ nghĩa JFLAP); expand=false chỉ để xem hình.
+                expand = qs.get("expand", ["true"])[0].lower() != "false"
 
                 if pattern:
                     nfa, _ = build_token_nfa(pattern, "TOKEN")

@@ -213,6 +213,7 @@ def build_combined_nfa(specs: List[TokenSpec]) -> Tuple[NFA, List[Dict]]:
             priority=effective_priority,
             skip=spec.skip,
             category=spec.category,
+            order=idx,
         )
 
         token_reports.append(
@@ -254,7 +255,7 @@ def eliminate_epsilon(nfa: NFA) -> NFA:
         eq = closures[q]
         matched = [nfa.accept_states[p] for p in eq if p in nfa.accept_states]
         if matched:
-            raw_accept[q] = min(matched, key=lambda info: (info.priority, info.token_name))
+            raw_accept[q] = min(matched, key=lambda info: info.rank())
 
         edges_out: List[Tuple[Optional[frozenset], int, str]] = []
         seen_edges: set[Tuple[frozenset, int, str]] = set()

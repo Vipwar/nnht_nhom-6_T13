@@ -413,6 +413,7 @@ def build_combined_direct_dfa(specs: List[TokenSpec]) -> DFA:
             priority=effective_priority,
             skip=spec.skip,
             category=spec.category,
+            order=idx,
         )
 
         for p in lp_body:
@@ -434,7 +435,7 @@ def build_combined_direct_dfa(specs: List[TokenSpec]) -> DFA:
         matched = [end_marker_map[p] for p in pos_set if p in end_marker_map]
         if not matched:
             return None, []
-        matched.sort(key=lambda info: (info.priority, info.token_name))
+        matched.sort(key=lambda info: info.rank())
         seen: Set[str] = set()
         all_names: List[str] = []
         for info in matched:

@@ -94,7 +94,9 @@ python3 cli.py inspect "(a|ba)(a|b)*ba" --name SLIDE54 --test aba baba aabba ba 
 
 # 9. Kiểm tra tương đương 2 biểu thức chính quy và xuất file JFLAP 7.x (.jff)
 python3 cli.py equiv "(a|b)*" "(a*b*)*"
-python3 cli.py export-jff --pattern "(a|b)*abb" --stage min_dfa --expand -o data/jflap_exports/custom_abb.jff
+# Mặc định bung lớp ký tự thành transition 1 ký tự (JFLAP hiểu <read>[0-9]</read> là chuỗi 5 ký tự);
+# thêm --labels nếu chỉ cần nhãn gọn để XEM HÌNH (file đó không dùng để chạy thử trên JFLAP)
+python3 cli.py export-jff --pattern "(a|b)*abb" --stage min_dfa -o data/jflap_exports/custom_abb.jff
 ```
 
 ---

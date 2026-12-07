@@ -368,7 +368,8 @@ class TokenSpec:
 
     name: str
     pattern: str
-    priority: int = 0
+    # None = dùng thứ tự khai báo làm độ ưu tiên (rule khai báo trước thắng).
+    priority: Optional[int] = None
     skip: bool = False
     category: str = "other"
     description: str = ""
@@ -392,11 +393,19 @@ class AcceptInfo:
     priority: int
     skip: bool = False
     category: str = "other"
+    # Thứ tự khai báo của rule (0, 1, 2, ...): dùng để phá hòa khi trùng priority.
+    order: int = 0
+
+    def rank(self) -> Tuple[int, int]:
+        """Khóa so sánh ưu tiên: priority nhỏ hơn thắng; trùng priority thì rule khai báo trước thắng
+        (không bao giờ so theo tên token)."""
+        return (self.priority, self.order)
 
     def to_dict(self) -> Dict:
         return {
             "token_name": self.token_name,
             "priority": self.priority,
+            "order": self.order,
             "skip": self.skip,
             "category": self.category,
         }
@@ -513,7 +522,7 @@ class NFA:
 
         matched = [self.accept_states[q] for q in current if q in self.accept_states]
         if matched:
-            best = min(matched, key=lambda info: info.priority)
+            best = min(matched, key=lambda info: info.rank())
             return True, best, trace
         return False, None, trace
 

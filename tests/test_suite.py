@@ -942,5 +942,61 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertEqual(rel_map[("PARTIAL_A", "PARTIAL_B")].shortest_witness, "ab")
 
 
+    # ------------------------------------------------------------------
+    # Regression: priority mặc định & ngữ nghĩa <read> của JFLAP
+    # ------------------------------------------------------------------
+
+    def test_default_priority_is_declaration_order(self) -> None:
+        """Không ghi priority (hoặc trùng priority) thì rule khai báo trước thắng, KHÔNG xét tên token."""
+        lex = LexicalAnalyzer.compile([
+            TokenSpec("KW_IF", "if"),
+            TokenSpec("ID", "[a-z]+"),
+            TokenSpec("WS", " +", skip=True),
+        ])
+        got = [(t.token_type, t.lexeme) for t in lex.scan("if x").visible_tokens]
+        self.assertEqual(got, [("KW_IF", "if"), ("ID", "x")])
+
+        tie = LexicalAnalyzer.compile([TokenSpec("Z_FIRST", "x", 5), TokenSpec("A_SECOND", "x", 5)])
+        self.assertEqual(tie.scan("x").tokens[0].token_type, "Z_FIRST")
+        ok, info, _ = tie.combined_nfa.simulate("x")
+        self.assertTrue(ok)
+        self.assertEqual(info.token_name, "Z_FIRST")
+        self.assertEqual(build_combined_direct_dfa(tie.specs).simulate("x")[1].token_name, "Z_FIRST")
+
+    def test_jflap_reads_are_literal_single_chars(self) -> None:
+        """JFLAP đọc <read> theo nghĩa đen: <read>[0-9]</read> là chuỗi 5 ký tự, <read>\\(</read> là 2 ký tự.
+        File .jff mặc định phải chỉ có read 0/1 ký tự và chạy theo ngữ nghĩa JFLAP phải khớp DFA."""
+
+        def jflap_token(root: ET.Element, word: str):
+            automaton = root.find("automaton")
+            init = next(st.get("id") for st in automaton.findall("state") if st.find("initial") is not None)
+            finals = {st.get("id"): st.findtext("label") for st in automaton.findall("state") if st.find("final") is not None}
+            delta = {(t.findtext("from"), t.findtext("read") or ""): t.findtext("to") for t in automaton.findall("transition")}
+            cur = init
+            for ch in word:
+                cur = delta.get((cur, ch))
+                if cur is None:
+                    return None
+            return finals.get(cur)
+
+        lex = LexicalAnalyzer.from_preset("calclang")
+        root = ET.fromstring(export_dfa_to_jflap(lex.minimized_dfa))
+        reads = [t.findtext("read") or "" for t in root.iter("transition")]
+        self.assertTrue(all(len(r) <= 1 for r in reads), [r for r in reads if len(r) > 1][:5])
+        for w in ["42", "3.14", "x1", "let", "+", "(", ")", "*", "==", "[0-9]", "3.", ""]:
+            ok, info, _ = lex.minimized_dfa.simulate(w)
+            self.assertEqual(jflap_token(root, w), info.token_name if ok else None, f"JFLAP lệch DFA trên {w!r}")
+
+        for pid in PRESETS:
+            plex = LexicalAnalyzer.from_preset(pid)
+            back = import_jflap_to_dfa(export_dfa_to_jflap(plex.minimized_dfa))
+            self.assertTrue(check_dfa_equivalence(plex.minimized_dfa, back).equivalent, pid)
+
+        for jff in (PROJECT_ROOT / "data" / "jflap_exports").glob("*.jff"):
+            r = ET.parse(jff).getroot()
+            bad = [t.findtext("read") for t in r.iter("transition") if len(t.findtext("read") or "") > 1]
+            self.assertEqual(bad, [], f"{jff.name} còn transition đọc nhiều ký tự")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

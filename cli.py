@@ -512,8 +512,14 @@ def main(argv: List[str] | None = None) -> int:
         choices=["nfa", "eps_free_nfa", "subset_dfa", "direct_dfa", "min_dfa"],
         default="min_dfa",
     )
+    # Mặc định bung lớp ký tự: JFLAP hiểu <read>[0-9]</read> là chuỗi 5 ký tự '[0-9]', không phải lớp ký tự.
     p_jff.add_argument(
-        "--expand", action="store_true", help="Expand char classes to single-char transitions"
+        "--expand", dest="expand", action="store_true", default=True,
+        help="(Mặc định) Bung lớp ký tự thành transition 1 ký tự để JFLAP chạy thử đúng",
+    )
+    p_jff.add_argument(
+        "--labels", dest="expand", action="store_false",
+        help="Giữ nhãn lớp ký tự như [0-9]: CHỈ để xem hình, JFLAP sẽ chạy thử SAI",
     )
     p_jff.add_argument("-o", "--out", dest="out", required=True, help="Output .jff path")
     p_jff.set_defaults(func=cmd_export_jff)

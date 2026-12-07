@@ -36,7 +36,7 @@ def _resolve_accept(
     ]
     if not matched:
         return None, []
-    matched.sort(key=lambda info: (info.priority, info.token_name))
+    matched.sort(key=lambda info: info.rank())
     # Deduplicate token names while preserving priority order
     seen: Set[str] = set()
     all_names: List[str] = []

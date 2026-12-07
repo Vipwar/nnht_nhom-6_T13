@@ -213,7 +213,8 @@ class UnionNode(RegexNode):
         return self.left.to_postfix_tokens() + self.right.to_postfix_tokens() + ["|"]
 
     def to_explicit_infix(self) -> str:
-        return f"({self.left.to_explicit_infix()}|{self.right.to_explicit_infix()})"
+        # Không tự bọc ngoặc: nút cha (·, *, +, ?) bọc khi cần, tránh in ra "((a|b))".
+        return f"{self.left.to_explicit_infix()}|{self.right.to_explicit_infix()}"
 
     def to_dict(self) -> dict:
         return {

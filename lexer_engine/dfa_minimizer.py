@@ -82,18 +82,20 @@ def _snapshot_partition(
     accept_states: Dict[int, AcceptInfo],
     note: str,
 ) -> Dict:
+    # Trạng thái chết ảo DEAD được HIỂN THỊ trong vết phân hoạch: nếu ẩn nó đi thì vòng lặp
+    # chỉ tách DEAD ra khỏi một khối sẽ trông như Π_k = Π_{k+1} (tưởng đã tới điểm bất động).
     groups = []
     for idx, block in enumerate(partition):
         real_states = [s for s in block if s != DEAD_STATE]
-        if not real_states:
-            continue
-        rep = real_states[0]
+        has_dead = DEAD_STATE in block
+        rep = real_states[0] if real_states else DEAD_STATE
         acc = accept_states.get(rep)
         groups.append(
             {
                 "group_id": idx,
-                "states": [f"D{s}" for s in real_states],
+                "states": [f"D{s}" for s in real_states] + (["DEAD"] if has_dead else []),
                 "state_ids": real_states,
+                "has_dead": has_dead,
                 "token": acc.token_name if acc else None,
             }
         )
@@ -259,7 +261,8 @@ def minimize_dfa(dfa: DFA) -> MinimizationResult:
             0,
             partition,
             dfa.accept_states,
-            f"Phân hoạch khởi đầu Π₀ (tách Q\\F và {len(accept_buckets)} nhóm trạng thái kết thúc theo loại token)",
+            f"Phân hoạch khởi đầu Π₀ (tách Q\\F và {len(accept_buckets)} nhóm trạng thái kết thúc theo loại token"
+            + ("; thêm trạng thái chết ảo DEAD vào Q\\F để hàm chuyển toàn phần)" if needs_dead else ")"),
         )
     ]
 
@@ -293,13 +296,12 @@ def minimize_dfa(dfa: DFA) -> MinimizationResult:
 
         iteration += 1
         partition = new_partition
-        real_groups = sum(1 for b in partition if any(s != DEAD_STATE for s in b))
         history.append(
             _snapshot_partition(
                 iteration,
                 partition,
                 dfa.accept_states,
-                f"Vòng lặp {iteration}: tách {splits_in_round} nhóm → {real_groups} nhóm",
+                f"Vòng lặp {iteration}: tách {splits_in_round} nhóm → {len(partition)} nhóm (tính cả DEAD nếu có)",
             )
         )
 

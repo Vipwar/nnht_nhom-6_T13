@@ -998,5 +998,19 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
             self.assertEqual(bad, [], f"{jff.name} còn transition đọc nhiều ký tự")
 
 
+    def test_partition_trace_shows_dead_state(self) -> None:
+        """Vết Π_i (Moore) phải hiện DEAD để mỗi vòng lặp đều thấy rõ khối nào bị tách."""
+        info = inspect_single_regex("(a|ba)(a|b)*ba", "SLIDE46")
+        hist = info["minimization"]["partition_history"]
+        self.assertIn("DEAD", hist[0]["groups"][0]["states"])
+        rendered = [sorted(tuple(g["states"]) for g in step["groups"]) for step in hist]
+        for prev, cur in zip(rendered, rendered[1:]):
+            self.assertNotEqual(prev, cur, "Hai vòng liên tiếp hiển thị giống hệt nhau")
+
+    def test_explicit_infix_has_no_double_parentheses(self) -> None:
+        self.assertEqual(inspect_single_regex("(a|ba)(a|b)*ba", "SLIDE46")["explicit_infix"], "(a|b·a)·(a|b)*·b·a")
+        self.assertEqual(parse_regex("true|false").to_explicit_infix(), "t·r·u·e|f·a·l·s·e")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

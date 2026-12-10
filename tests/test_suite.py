@@ -1024,6 +1024,28 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertFalse(small["skipped"])
         self.assertTrue(small["kleene_equivalent"])
 
+    def test_error_recovery_is_driven_by_spec_not_hardcoded_chars(self) -> None:
+        # Đặc tả KHÔNG có bình luận khối: '/*x' phải quét đúng Maximal Munch, không báo "bình luận chưa đóng".
+        slash = LexicalAnalyzer.compile(
+            [TokenSpec("T_SLASH", "/", priority=1), TokenSpec("T_GLOB", r"/\*[0-9]+", priority=2), TokenSpec("ID", "[a-z]+")]
+        )
+        res = slash.scan("/*x", record_traces=False)
+        self.assertEqual([(t.token_type, t.lexeme) for t in res.visible_tokens], [("T_SLASH", "/"), ("ID", "x")])
+        self.assertEqual(len(res.errors), 1)
+        self.assertNotIn("Bình luận", res.errors[0].message)
+
+        # '"' là token thường (không phải chuỗi): smart_sync không được nuốt cả dòng.
+        dq = LexicalAnalyzer.compile([TokenSpec("DQUOTE", '""'), TokenSpec("ID", "[a-z]+"), TokenSpec("NL", r"\n", skip=True)])
+        res = dq.scan('"x\ny', record_traces=False, error_recovery="smart_sync")
+        self.assertEqual([(t.token_type, t.lexeme) for t in res.visible_tokens], [("ID", "x"), ("ID", "y")])
+        self.assertNotIn("Chuỗi", res.errors[0].message)
+
+        # MiniLang có BLOCK_COMMENT (nhóm comment) nên '/*' tới EOF vẫn là 1 lỗi bình luận chưa đóng.
+        mini = LexicalAnalyzer.from_preset("minilang")
+        res = mini.scan("let a = 1; /* abc", record_traces=False, error_recovery="smart_sync")
+        self.assertEqual(len(res.errors), 1)
+        self.assertIn("Bình luận chưa được đóng", res.errors[0].message)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

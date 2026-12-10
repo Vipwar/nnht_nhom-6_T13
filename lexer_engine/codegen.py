@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
 from .models import DFA, NON_ASCII
+from .scanner import states_reaching_category
 
 if TYPE_CHECKING:
     from . import LexicalAnalyzer
@@ -103,6 +104,12 @@ def generate_standalone_lexer(
     ]
     accept_block = "{\n" + "\n".join(accept_lines) + "\n}" if accept_lines else "{}"
 
+    # Trạng thái nằm giữa đường đi tới token nhóm "comment"/"literal" (phục hồi lỗi điều khiển bằng dữ liệu)
+    comment_prefix = sorted(states_reaching_category(dfa, "comment"))
+    literal_prefix = sorted(states_reaching_category(dfa, "literal"))
+    comment_prefix_block = "frozenset({" + ", ".join(map(str, comment_prefix)) + "})" if comment_prefix else "frozenset()"
+    literal_prefix_block = "frozenset({" + ", ".join(map(str, literal_prefix)) + "})" if literal_prefix else "frozenset()"
+
     return f'''#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -143,6 +150,10 @@ TRANSITIONS: Tuple[Tuple[int, ...], ...] = {trans_block}
 
 # Accepting state metadata: state -> (token_name, priority, skip, category)
 ACCEPT_TABLE: Dict[int, Tuple[str, int, bool, str]] = {accept_block}
+
+# Non-accepting states still on a path to a "comment" / "literal" token (data-driven error recovery)
+COMMENT_PREFIX_STATES = {comment_prefix_block}
+LITERAL_PREFIX_STATES = {literal_prefix_block}
 
 
 @dataclass
@@ -340,12 +351,16 @@ class {cls_name}:
                 failed_states.update(visited_since_accept)
 
             is_unclosed_block_comment = (
-                text[pos : pos + 2] == "/*"
-                and cursor >= pos + 2
-                and (last_accept is None or last_accept[0] == pos + 1)
+                cursor == n and cursor > pos and cur_state in COMMENT_PREFIX_STATES
             )
             if is_unclosed_block_comment:
                 last_accept = None
+            is_unterminated_string = (
+                not is_unclosed_block_comment
+                and text[pos] in (\'"\', "\'")
+                and cursor > pos
+                and cur_state in LITERAL_PREFIX_STATES
+            )
 
             if last_accept is not None and last_accept[0] > pos:
                 end_pos, acc_state, (tok_name, _prio, is_skip, category) = last_accept
@@ -373,7 +388,7 @@ class {cls_name}:
                 if error_recovery == "smart_sync":
                     if is_unclosed_block_comment:
                         sync_end = n
-                    elif bad_ch == \'"\' or (bad_ch == "\'" and cursor > pos + 1):
+                    elif is_unterminated_string:
                         sync_end = max(cursor, pos + 1)
                         while sync_end < n and text[sync_end] not in ("\\n", "\\r"):
                             sync_end += 1
@@ -387,10 +402,10 @@ class {cls_name}:
 
                 if is_unclosed_block_comment:
                     msg = (
-                        f"Bình luận nhiều dòng \'/*\' chưa được đóng (unterminated block comment) "
+                        f"Bình luận chưa được đóng (unterminated comment) "
                         f"bắt đầu bằng \'{{display_attempt[:24]}}\' tại dòng {{line}}, cột {{col}}"
                     )
-                elif bad_ch == \'"\' or (bad_ch == "\'" and cursor > pos + 1):
+                elif is_unterminated_string:
                     msg = (
                         f"Chuỗi ký tự chưa được đóng (unterminated string) bắt đầu bằng "
                         f"\'{{display_attempt[:24]}}\' tại dòng {{line}}, cột {{col}}"

@@ -1395,8 +1395,11 @@
     const eq1 = info.equivalence.subset_vs_minimized.equivalent;
     const eq2 = info.equivalence.subset_vs_direct.equivalent;
     const eq3 = info.equivalence.moore_vs_hopcroft?.equivalent !== false;
-    const eqKleene = info.gnfa ? info.gnfa.kleene_equivalent : true;
+    // kleene_equivalent = null khi GNFA dừng sớm vì R_sinh vượt ngưỡng (chưa kiểm chứng, không phải lỗi)
+    const kleeneSkipped = !!(info.gnfa && info.gnfa.skipped);
+    const eqKleene = info.gnfa ? info.gnfa.kleene_equivalent !== false : true;
     const allOk = eq1 && eq2 && eq3 && eqKleene;
+    const kleeneTxt = allOk ? (kleeneSkipped ? "Bỏ qua" : "Đạt") : "Lỗi";
     const epsFreeCount = info.eps_free_nfa ? info.eps_free_nfa.state_count : info.nfa.state_count;
 
     $("#re-summary-strip").innerHTML = `
@@ -1406,7 +1409,7 @@
       <div class="kpi-box"><div class="kpi-val">${info.subset_dfa.state_count}</div><div class="kpi-lbl">Subset DFA</div></div>
       <div class="kpi-box"><div class="kpi-val">${info.direct_dfa.dfa.state_count}</div><div class="kpi-lbl">Direct DFA (r#)</div></div>
       <div class="kpi-box"><div class="kpi-val kpi-ok">${info.minimized_dfa.state_count}</div><div class="kpi-lbl">Min-DFA (Moore/Hopcroft)</div></div>
-      <div class="kpi-box"><div class="kpi-val ${allOk ? "kpi-ok" : "kpi-err"}">${allOk ? "Đạt" : "Lỗi"}</div><div class="kpi-lbl">Định lý Kleene (R₀ ≡ R_sinh)</div></div>
+      <div class="kpi-box"><div class="kpi-val ${allOk ? "kpi-ok" : "kpi-err"}">${kleeneTxt}</div><div class="kpi-lbl">Định lý Kleene (R₀ ≡ R_sinh)</div></div>
     `;
 
     $("#re-string-tests").innerHTML = (info.string_tests || [])
@@ -1452,7 +1455,7 @@
         `;
       }
       const reTxt = $("#gnfa-regex-text");
-      if (reTxt) reTxt.textContent = g.synthesized_regex;
+      if (reTxt) reTxt.textContent = g.synthesized_regex || "(không xuất: biểu thức vượt ngưỡng, xem thông báo phía trên)";
       const gTbody = $("#gnfa-steps-tbody");
       if (gTbody) {
         gTbody.innerHTML = (g.elimination_steps || [])

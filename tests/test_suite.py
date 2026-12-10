@@ -1011,6 +1011,19 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertEqual(inspect_single_regex("(a|ba)(a|b)*ba", "SLIDE46")["explicit_infix"], "(a|b·a)·(a|b)*·b·a")
         self.assertEqual(parse_regex("true|false").to_explicit_infix(), "t·r·u·e|f·a·l·s·e")
 
+    def test_gnfa_exponential_blowup_is_guarded(self) -> None:
+        # (a|b)*a(a|b){k}: Min-DFA 2^(k+1) trạng thái, RE sinh bởi GNFA phình theo hàm mũ.
+        # Trước đây k=4 sập vì RegexSyntaxError giả ("vị trí 1955"), k=5 treo hơn 100 giây.
+        for k in (4, 5, 8):
+            t0 = time.perf_counter()
+            info = inspect_single_regex(f"(a|b)*a(a|b){{{k}}}", "BLOWUP")
+            self.assertLess(time.perf_counter() - t0, 15.0)
+            self.assertTrue(info["gnfa"]["skipped"])
+            self.assertIsNone(info["gnfa"]["kleene_equivalent"])
+        small = inspect_single_regex("(a|b)*a(a|b){3}", "SMALL")["gnfa"]
+        self.assertFalse(small["skipped"])
+        self.assertTrue(small["kleene_equivalent"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

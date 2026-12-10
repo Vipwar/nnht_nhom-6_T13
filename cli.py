@@ -206,7 +206,11 @@ def cmd_gnfa(args: argparse.Namespace) -> int:
     print(f"Original Regex R_0   : {args.pattern}")
     print(f"Minimized DFA States : {len(min_dfa.states)} (live: {res.live_state_count})")
     print(f"Synthesized RE R_syn : {res.synthesized_regex}")
-    print(f"Equivalence Verdict  : {'PASS (L(R_0) ≡ L(R_syn))' if res.kleene_equivalent else 'FAIL'}")
+    if res.skipped:
+        verdict = "SKIPPED (RE quá lớn, không kiểm chứng được)"
+    else:
+        verdict = "PASS (L(R_0) ≡ L(R_syn))" if res.kleene_equivalent else "FAIL"
+    print(f"Equivalence Verdict  : {verdict}")
     print(f"Detail               : {res.verification_message}")
     print("-" * 88)
     for st in res.elimination_steps:
@@ -217,7 +221,7 @@ def cmd_gnfa(args: argparse.Namespace) -> int:
         for u in st["updates"]:
             print(f"      R'({u['from']} -> {u['to']}) = {u['regex']}")
     print("=" * 88)
-    return 0 if res.kleene_equivalent else 1
+    return 0 if res.kleene_equivalent is not False else 1
 
 
 def cmd_codegen(args: argparse.Namespace) -> int:

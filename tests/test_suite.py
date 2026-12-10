@@ -1088,6 +1088,18 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertLess(time.perf_counter() - t0, 5.0)
         self.assertEqual(hop.minimized_state_count, minimize_dfa(dfa).minimized_state_count)
 
+    def test_direct_dfa_state_limit_and_tie_break_wording(self) -> None:
+        # (a|b)*a(a|b){20}: ~65 nút AST nhưng cần 2^21 trạng thái -> phải dừng an toàn như subset construction.
+        with self.assertRaises(RuntimeError):
+            build_direct_dfa("(a|b)*a(a|b){20}")
+        with self.assertRaises(RuntimeError):
+            analyze_token_intersections([TokenSpec("X", "(a|b)*a(a|b){20}"), TokenSpec("Y", "b")])
+        # Trùng priority: thắng nhờ khai báo trước, không được in "ưu tiên 5 < 5".
+        res = analyze_token_intersections([TokenSpec("A", "if", priority=5), TokenSpec("B", "[a-z]+", priority=5)])
+        text = " ".join(o.description for o in res.overlaps)
+        self.assertNotIn("5 < 5", text)
+        self.assertIn("khai báo trước", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

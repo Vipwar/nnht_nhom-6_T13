@@ -99,6 +99,7 @@ def build_direct_dfa(
     skip: bool = False,
     category: str = "other",
     extra_unicode: FrozenSet[str] = frozenset(),
+    max_states: int = 5000,
 ) -> DirectDFAResult:
     """
     Build a DFA directly from Regular Expression `pattern` without constructing an NFA.
@@ -297,6 +298,12 @@ def build_direct_dfa(
                 continue
             if nxt_set not in set_to_id:
                 new_id = len(set_to_id)
+                if new_id >= max_states:
+                    # Cùng ngưỡng với subset construction: (a|b)*a(a|b){20} chỉ ~65 nút AST nhưng cần 2^21 trạng thái.
+                    raise RuntimeError(
+                        f"Số trạng thái DFA vượt giới hạn an toàn ({max_states}). "
+                        "Kiểm tra lại biểu thức chính quy có gây bùng nổ tổ hợp không."
+                    )
                 set_to_id[nxt_set] = new_id
                 state_subsets[new_id] = sorted(nxt_set)
                 if end_pos in nxt_set:
@@ -326,7 +333,7 @@ def build_direct_dfa(
     )
 
 
-def build_combined_direct_dfa(specs: List[TokenSpec]) -> DFA:
+def build_combined_direct_dfa(specs: List[TokenSpec], max_states: int = 5000) -> DFA:
     """
     Construct a Combined Multi-token Direct DFA directly from:
         (R_1 · #_1) | (R_2 · #_2) | ... | (R_k · #_k)
@@ -476,6 +483,12 @@ def build_combined_direct_dfa(specs: List[TokenSpec]) -> DFA:
                 continue
             if nxt_set not in set_to_id:
                 new_id = len(set_to_id)
+                if new_id >= max_states:
+                    # Cùng ngưỡng với subset construction: (a|b)*a(a|b){20} chỉ ~65 nút AST nhưng cần 2^21 trạng thái.
+                    raise RuntimeError(
+                        f"Số trạng thái DFA vượt giới hạn an toàn ({max_states}). "
+                        "Kiểm tra lại biểu thức chính quy có gây bùng nổ tổ hợp không."
+                    )
                 set_to_id[nxt_set] = new_id
                 state_subsets[new_id] = sorted(nxt_set)
                 acc, matched = resolve_direct_accept(nxt_set)

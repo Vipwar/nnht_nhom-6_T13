@@ -365,6 +365,16 @@ def cmd_benchmark(_args: argparse.Namespace) -> int:
         print(
             f"  {label:<56} -> panic_char: {dt_p:>6.2f} ms (cutoffs={r_p.memoized_cutoffs:>4}) | smart_sync: {dt_s:>6.2f} ms"
         )
+    # Ca kinh điển làm Maximal Munch ngây thơ suy biến O(n²): luật a+b và a, input a^n không có b.
+    # Không có bảng nhớ thì mỗi vị trí i đọc tới cuối chuỗi rồi quay lui; có bảng nhớ Reps thì mỗi
+    # cặp (trạng thái, vị trí) thất bại chỉ bị duyệt 1 lần.
+    classic = LexicalAnalyzer.compile([TokenSpec("AB", "a+b", priority=1), TokenSpec("A", "a", priority=2)])
+    for n_rep in (5000, 10000, 20000):
+        t0 = time.perf_counter()
+        r_c = classic.scan("a" * n_rep, record_traces=False)
+        dt_c = (time.perf_counter() - t0) * 1000.0
+        label = f"Reps classic: rules {{a+b, a}}, input a^{n_rep}"
+        print(f"  {label:<56} -> {dt_c:>8.2f} ms (cutoffs={r_c.memoized_cutoffs:>5}, tokens={len(r_c.tokens)})")
     print("=" * 112)
     return 0
 

@@ -501,6 +501,13 @@ class IntersectionMatrixResult:
         }
 
 
+def _priority_reason(priority_i: int, priority_j: int) -> str:
+    """Lý do rule i thắng rule j. Trùng priority thì thắng nhờ khai báo trước (AcceptInfo.rank)."""
+    if priority_i < priority_j:
+        return f"ưu tiên {priority_i} < {priority_j}"
+    return f"cùng ưu tiên {priority_i}, khai báo trước"
+
+
 def check_dfa_intersection(
     dfa_i: DFA,
     dfa_j: DFA,
@@ -648,7 +655,7 @@ def check_dfa_intersection(
             severity="info",
             description=(
                 f"Tập con hợp lệ L({rule_i}) ⊂ L({rule_j}): trên chứng nhân {w_both!r}, "
-                f"`{rule_i}` thắng nhờ ưu tiên {priority_i} < {priority_j}; `{rule_j}` vẫn khớp {w_only_j!r}."
+                f"`{rule_i}` thắng nhờ {_priority_reason(priority_i, priority_j)}; `{rule_j}` vẫn khớp {w_only_j!r}."
             ),
         )
 
@@ -669,7 +676,7 @@ def check_dfa_intersection(
         severity="info",
         description=(
             f"Giao nhau một phần L({rule_i}) ∩ L({rule_j}) ≠ ∅: chứng nhân ngắn nhất {w_both!r} "
-            f"thuộc về `{rule_i}` (ưu tiên {priority_i} < {priority_j})."
+            f"thuộc về `{rule_i}` ({_priority_reason(priority_i, priority_j)})."
         ),
     )
 
@@ -689,6 +696,8 @@ def analyze_token_intersections(specs: List[TokenSpec]) -> IntersectionMatrixRes
         key=lambda item: (item[1].priority if item[1].priority is not None else item[0], item[0]),
     )
     sorted_specs = [sp for _, sp in ordered_specs]
+    # Ưu tiên hiệu lực giống hệt build_combined_nfa: priority=None -> chỉ số khai báo (0-based).
+    effective_prios = [sp.priority if sp.priority is not None else idx for idx, sp in ordered_specs]
     k = len(sorted_specs)
 
     raw_asts = [parse_regex(sp.pattern) for sp in sorted_specs]
@@ -717,7 +726,7 @@ def analyze_token_intersections(specs: List[TokenSpec]) -> IntersectionMatrixRes
 
     for i in range(k):
         sp_i = sorted_specs[i]
-        prio_i = sp_i.priority if sp_i.priority is not None else i + 1
+        prio_i = effective_prios[i]
         for j in range(i + 1, k):
             # O(1) first-character disjointness filter
             if not (nullables[i] and nullables[j]) and first_charsets[i].isdisjoint(
@@ -726,7 +735,7 @@ def analyze_token_intersections(specs: List[TokenSpec]) -> IntersectionMatrixRes
                 continue
 
             sp_j = sorted_specs[j]
-            prio_j = sp_j.priority if sp_j.priority is not None else j + 1
+            prio_j = effective_prios[j]
             info = check_dfa_intersection(
                 single_dfas[i],
                 single_dfas[j],

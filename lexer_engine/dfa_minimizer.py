@@ -325,16 +325,18 @@ def minimize_dfa(dfa: DFA) -> MinimizationResult:
 
 def minimize_dfa_hopcroft(dfa: DFA) -> MinimizationResult:
     """
-    Minimize a single-token or multi-token DFA using Hopcroft's O(|E| * |Q| log |Q|)
-    Worklist & Inverse-Transition Algorithm (Hopcroft 1971).
+    Minimize a single-token or multi-token DFA using Hopcroft's O(p · |Q| · log |Q|)
+    Worklist & Inverse-Transition Algorithm (Hopcroft 1971), p = number of character classes.
 
     Key algorithmic components:
     1. Inverse transition graph inv_delta[cid][dst] = { src | delta(src, cid) == dst }.
     2. Initial multi-token partition P = { Q \\ F } U { F_{t_1}, ..., F_{t_k} }.
     3. Worklist W of splitter pairs (A, cid). When a block Y is split by X = delta^{-1}(A, cid)
        into Y1 = Y ∩ X and Y2 = Y \\ X:
-         - If (Y, c) in W, replace it with (Y1, c) and (Y2, c).
+         - If (Y, c) in W, keep it (its id now denotes the remainder) and add (Y1, c).
          - Else push only the smaller half: (Y1, c) if |Y1| <= |Y2| else (Y2, c).
+       Blocks are integer ids with a state -> block map, so each splitter costs O(|X|),
+       and W is a set of (block id, c) pairs, so membership tests are O(1).
        This guarantees each state belongs to the smaller half at most log2(|Q|) times!
     """
     t0 = time.perf_counter()
@@ -391,75 +393,69 @@ def minimize_dfa_hopcroft(dfa: DFA) -> MinimizationResult:
         )
     ]
 
-    # Initialize worklist W with all blocks (except the single largest block, standard Hopcroft optimization)
-    worklist: deque[Tuple[FrozenSet[int], int]] = deque()
-    in_worklist: Set[Tuple[FrozenSet[int], int]] = set()
+    # Cấu trúc dữ liệu để đạt đúng O(p·|Q|·log|Q|):
+    #   - Khối được đánh số nguyên; block_of[s] cho biết s thuộc khối nào trong O(1).
+    #   - Mỗi splitter (A, c) chỉ chạm vào các khối có phần tử trong X = δ⁻¹(A, c): chi phí O(|X|),
+    #     không duyệt toàn bộ phân hoạch.
+    #   - Khi tách Y, phần Y ∩ X được chuyển sang khối mới (chi phí O(|Y ∩ X|)), phần còn lại giữ id cũ.
+    #   - W lưu cặp (id khối, c) trong một set: kiểm tra / thêm O(1), không cần deque.remove O(|W|).
+    #     Nếu (Y, c) đang ở W thì id cũ vẫn đại diện phần còn lại, chỉ cần thêm (Y_mới, c);
+    #     ngược lại chỉ đẩy nửa nhỏ hơn, nên mỗi trạng thái vào W tối đa log2|Q| lần cho mỗi c.
+    block_members: List[Set[int]] = [set(b) for b in blocks]
+    block_of: Dict[int, int] = {}
+    for bid, members in enumerate(block_members):
+        for st in members:
+            block_of[st] = bid
 
-    if len(blocks) > 1 and num_classes > 0:
-        largest_idx = max(range(len(blocks)), key=lambda i: len(blocks[i]))
-        for idx, blk in enumerate(blocks):
-            if idx == largest_idx:
+    worklist: deque[Tuple[int, int]] = deque()
+    in_worklist: Set[Tuple[int, int]] = set()
+    if len(block_members) > 1 and num_classes > 0:
+        largest_bid = max(range(len(block_members)), key=lambda i: len(block_members[i]))
+        for bid in range(len(block_members)):
+            if bid == largest_bid:
                 continue
             for cid in range(num_classes):
-                pair = (blk, cid)
-                worklist.append(pair)
-                in_worklist.add(pair)
+                worklist.append((bid, cid))
+                in_worklist.add((bid, cid))
 
     split_steps = 0
     while worklist:
-        splitter, cid = worklist.popleft()
-        in_worklist.discard((splitter, cid))
+        splitter_bid, cid = worklist.popleft()
+        in_worklist.discard((splitter_bid, cid))
 
-        # Predecessor set X = delta^{-1}(splitter, cid)
+        # X = δ⁻¹(A, c), gom theo khối đích ngay khi duyệt
         inv_map = inv_delta[cid]
-        pred_set: Set[int] = set()
-        for q in splitter:
-            preds = inv_map.get(q)
-            if preds:
-                pred_set.update(preds)
-        if not pred_set:
+        touched: Dict[int, List[int]] = {}
+        for q in list(block_members[splitter_bid]):
+            for pred in inv_map.get(q, ()):
+                touched.setdefault(block_of[pred], []).append(pred)
+        if not touched:
             continue
 
-        new_blocks: List[FrozenSet[int]] = []
         changed = False
-        for y_block in blocks:
-            if len(y_block) <= 1:
-                new_blocks.append(y_block)
-                continue
-            y1 = frozenset(y_block & pred_set)
-            if not y1 or len(y1) == len(y_block):
-                new_blocks.append(y_block)
-                continue
-            y2 = frozenset(y_block - pred_set)
+        for y_bid, hit in touched.items():
+            hit_set = set(hit)
+            if len(hit_set) == len(block_members[y_bid]):
+                continue  # X phủ trọn khối Y: không tách
+            new_bid = len(block_members)
+            block_members.append(hit_set)
+            block_members[y_bid] -= hit_set
+            for st in hit_set:
+                block_of[st] = new_bid
             changed = True
-            new_blocks.append(y1)
-            new_blocks.append(y2)
-
-            smaller = y1 if len(y1) <= len(y2) else y2
+            smaller_bid = new_bid if len(hit_set) <= len(block_members[y_bid]) else y_bid
             for c in range(num_classes):
-                old_pair = (y_block, c)
-                if old_pair in in_worklist:
-                    in_worklist.discard(old_pair)
-                    try:
-                        worklist.remove(old_pair)
-                    except ValueError:
-                        pass
-                    p1 = (y1, c)
-                    p2 = (y2, c)
-                    worklist.append(p1)
-                    worklist.append(p2)
-                    in_worklist.add(p1)
-                    in_worklist.add(p2)
+                if (y_bid, c) in in_worklist:
+                    pair = (new_bid, c)
                 else:
-                    ps = (smaller, c)
-                    if ps not in in_worklist:
-                        worklist.append(ps)
-                        in_worklist.add(ps)
-
+                    pair = (smaller_bid, c)
+                if pair not in in_worklist:
+                    worklist.append(pair)
+                    in_worklist.add(pair)
         if changed:
-            blocks = new_blocks
             split_steps += 1
 
+    blocks = [frozenset(m) for m in block_members if m]
     final_partition: List[List[int]] = [sorted(b) for b in blocks]
     if split_steps > 0:
         real_groups = sum(1 for b in final_partition if any(s != DEAD_STATE for s in b))

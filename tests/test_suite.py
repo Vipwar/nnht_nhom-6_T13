@@ -1068,6 +1068,26 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         with self.assertRaises(ValueError):
             import_jflap_to_dfa(nondet)
 
+    def test_hopcroft_scales_like_n_log_n(self) -> None:
+        # DFA ngẫu nhiên 3000 trạng thái × 30 lớp: bản Hopcroft cũ (duyệt mọi khối mỗi splitter,
+        # deque.remove) mất ~40 s; bản dùng block_of + set W chạy dưới 1 s.
+        from lexer_engine.dfa_minimizer import minimize_dfa_hopcroft
+        from lexer_engine.models import DFA, AcceptInfo
+
+        rng = random.Random(7)
+        n, p = 3000, 30
+        trans = {q: {c: rng.randrange(n) for c in range(p)} for q in range(n)}
+        acc = {q: AcceptInfo(token_name="A", priority=0) for q in rng.sample(range(n), n // 3)}
+        dfa = DFA(
+            states=set(range(n)), start_state=0, accept_states=acc,
+            char_classes=[frozenset(chr(97 + c)) for c in range(p)], transitions=trans,
+            unicode_chars=frozenset(), name="random",
+        )
+        t0 = time.perf_counter()
+        hop = minimize_dfa_hopcroft(dfa)
+        self.assertLess(time.perf_counter() - t0, 5.0)
+        self.assertEqual(hop.minimized_state_count, minimize_dfa(dfa).minimized_state_count)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1046,6 +1046,28 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertEqual(len(res.errors), 1)
         self.assertIn("Bình luận chưa được đóng", res.errors[0].message)
 
+    def test_jflap_round_trip_keeps_unicode_alphabet_and_literal_symbols(self) -> None:
+        from lexer_engine.jflap_export import export_dfa_to_jflap, import_jflap_to_dfa
+
+        cases = {"[^€]": ["€", "a", "é"], "Σ": ["Σ", "a"], "␣": ["␣", " "], "ε": ["ε", "a"]}
+        for pattern, probes in cases.items():
+            nfa, _ = build_token_nfa(pattern, "T")
+            dfa = minimize_dfa(nfa_to_dfa(nfa, record_steps=False)[0]).minimized_dfa
+            for expand in (True, False):
+                back = import_jflap_to_dfa(export_dfa_to_jflap(dfa, expand_char_classes=expand))
+                for w in probes:
+                    self.assertEqual(back.simulate(w)[0], dfa.simulate(w)[0], f"{pattern!r} expand={expand} w={w!r}")
+
+        nondet = (
+            "<structure><type>fa</type><automaton>"
+            '<state id="0"><initial/></state><state id="1"><final/></state><state id="2"><final/></state>'
+            "<transition><from>0</from><to>1</to><read>a</read></transition>"
+            "<transition><from>0</from><to>2</to><read>a</read></transition>"
+            "</automaton></structure>"
+        )
+        with self.assertRaises(ValueError):
+            import_jflap_to_dfa(nondet)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

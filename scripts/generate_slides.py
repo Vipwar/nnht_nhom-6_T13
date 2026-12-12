@@ -256,6 +256,9 @@ def add_styled_table(slide, left, top, width, height, headers, rows, col_widths,
 
 
 def build_slides() -> None:
+    from _doc_facts import check_unit_test_count
+
+    check_unit_test_count()
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
@@ -346,7 +349,7 @@ def build_slides() -> None:
             ("Không dùng import re: ", "128 ASCII (~(~A)=A), Unicode động Σ(U) (nếu, €), giới hạn AST ≤4096."),
             ("Định lý Kleene (7 mô hình): ", "Thompson → Khử ε → Subset/Direct → Moore/Hopcroft → GNFA RE."),
             ("Kiểm chứng & Ma trận giao: ", "Myhill–Nerode + Ma trận L(Rᵢ)∩L(Rⱼ) kèm chứng nhân ngắn nhất."),
-            ("Quét O(n) & Sinh mã Lexer: ", "Reps (1998), xuất Lexer độc lập (.py), 72/72 PASS + 22 Suites."),
+            ("Quét O(n) & Sinh mã Lexer: ", "Reps (1998), xuất Lexer độc lập (.py), 72/72 PASS + 31 Suites."),
         ],
         size=11.3,
         space_after=7,
@@ -444,7 +447,7 @@ def build_slides() -> None:
             "4",
             C_GREEN,
             C_GREEN_BG,
-            "Giao diện Web 5 Tab & 72/72 Test Cases + 22 Suites",
+            "Giao diện Web 5 Tab & 72/72 Test Cases + 31 Suites",
             "3 ngôn ngữ (MiniLang 39, CalcLang 12, MiniSQL 14), đối chứng đầu ra giữa bộ phân tích gốc & Lexer sinh mã.",
         ),
     ]
@@ -482,8 +485,9 @@ def build_slides() -> None:
             "1. Combined ε-NFA & Khử ε (ĐL 2)",
             "N_lex = (Q_N, Σ(U), δ_N, q_start, F_N, τ_N)\n\n"
             "• Dựng N(Rᵢ) rời nhau; nối q_start --ε--> s₁..sₖ.\n"
-            "• Khử ε (Định lý 2, Slide 21–22):\n"
-            "  δ'(p,a) = ε-closure(Move(ε-closure({p}),a))\n"
+            "• Khử ε (Định lý 2, biến thể đóng ε trước):\n"
+            "  δ'(p,a) = Move(ε-closure({p}),a)\n"
+            "  F' = {p | ε-closure({p}) ∩ F ≠ ∅}\n"
             "• MiniLang giảm 170 → 96 trạng thái.",
         ),
         (
@@ -540,7 +544,7 @@ def build_slides() -> None:
             ),
             (
                 "Giới hạn số nút AST lồng nhau (MAX_AST_NODES = 4096): ",
-                "Dừng sớm (<0.1 ms) các biểu thức định lượng lồng nhau như (((a{64}){64}){64}) (528.483 nút) trước khi cấp phát bộ nhớ.",
+                "Dừng sớm (<0.1 ms) các biểu thức định lượng lồng nhau như (((a{64}){64}){64}) (2·64³ − 1 = 524.287 nút) trước khi cấp phát bộ nhớ.",
             ),
             (
                 "STRING_LIT xử lý đúng CRLF & Nullable Guard: ",
@@ -604,7 +608,7 @@ def build_slides() -> None:
         4.9,
         [
             ("Thompson ε-NFA (11 TT): ", "in-deg(start)=0, out-deg(end)=0 → tạo ra q0..q10 khớp Slide 38."),
-            ("Khử ε — Định lý 2 (6 TT): ", "Loại bỏ toàn bộ cung ε theo Slide 21–22, giảm từ 11 xuống 6 TT."),
+            ("Khử ε — Định lý 2 (6 TT): ", "Cùng ngôn ngữ với Slide 22 (δ' = δ̂) nhưng đóng ε trước khi đọc, chỉ giữ trạng thái đạt được: 11 → 6 TT."),
             ("Subset → Min-DFA (5→4 TT): ", "Gộp D0 ≡ D2 còn 4 TT tối giản; đủ 6/6 cặp có chuỗi phân biệt Myhill–Nerode."),
             ("GNFA (DFA → RE): ", "Khử lần lượt D2, D0, D3, D1 sinh b*a(a|ba|bb(a|b+a))*bb ≡ (a|b)*abb."),
         ],
@@ -747,7 +751,7 @@ def build_slides() -> None:
             ["1.5e + 2", "D0→'1.5'(FLOAT, lưu)→'e'→' '(DEAD)→quay lui 1; lưu failed_states", "FLOAT_LIT('1.5'), ID('e'), OP_PLUS, INT('2')", "Quay lui + Bảng nhớ"],
             ['"Xin chào" / nếu_1€', "Xử lý đồng thời chuỗi UTF-8 & từ khóa Unicode động Σ(U)", "STRING_LIT('\"Xin chào\"') / TOKEN('nếu_1€')", "Phân hoạch động Σ(U)"],
             ['"Quên đóng\\r\\nlet x=1;', "STRING_LIT dừng ngay trước \\r\\n; Smart-Sync giữ nguyên dòng 2", "1 lỗi '\"Quên đóng' + giữ đúng let x = 1; (dòng 2:1)", "CRLF + Smart-Sync"],
-            ['"' + '\\"' * 5000, "Chuỗi 10.000 ký tự lỗi: thực hiện 5.000 lần cắt nhánh failed_states", "Thời gian tuyến tính O(n) trên cả bộ gốc & tệp .py", "Reps (1998) + Codegen"],
+            ['"\\"\\"\\"… (\\" × 5.000)', "Chuỗi 10.000 ký tự lỗi: thực hiện 5.000 lần cắt nhánh failed_states", "Thời gian tuyến tính trên cả bộ gốc & tệp .py", "Reps (1998) + Codegen"],
         ],
         [2.05, 4.55, 3.63, 2.2],
         font_size=10.9,
@@ -798,11 +802,11 @@ def build_slides() -> None:
     # SLIDE 10: KIỂM THỬ TỰ ĐỘNG & ĐỐI CHỨNG
     # =========================================================================
     s10 = prs.slides.add_slide(blank)
-    add_header(s10, "08 · KIỂM THỬ & BẤT BIẾN", "Kết quả Kiểm thử tự động (72/72 PASS · 22 Suites) và Đối chứng mã sinh", 10, TOTAL)
+    add_header(s10, "08 · KIỂM THỬ & BẤT BIẾN", "Kết quả Kiểm thử tự động (72/72 PASS · 31 Suites) và Đối chứng mã sinh", 10, TOTAL)
 
     kpis10 = [
         (0.45, C_GREEN, "72 / 72 PASS", "Ca kiểm thử JSON (20 RE · 24 Lỗi · 28 Scan)"),
-        (3.62, C_BLUE, "22 / 22 OK", "Nhóm Unittest + GNFA + ~(~A)=A"),
+        (3.62, C_BLUE, "31 / 31 OK", "Nhóm Unittest + GNFA + ~(~A)=A"),
         (6.79, C_PURPLE, "4.519 / 4.519", "Cặp trạng thái phân biệt Myhill–Nerode"),
         (9.96, C_AMBER, "100% Khớp", "Đối chứng bộ quét gốc ≡ Standalone .py"),
     ]
@@ -824,7 +828,7 @@ def build_slides() -> None:
             ["3. Scanner, CRLF & ASCII 0..127", "28 cases", "Maximal Munch, UTF-8 \"Xin chào UEH\", \"unclosed\\r\\nlet ok=1;, \\f, \\v, /*...*/", "28/28 PASS"],
             ["4. Đại số Boole ~(~A) = A", "Char & DFA", "Đối hợp phần bù trên 128 ASCII + U + NON_ASCII và L(D) ∩ L(~D) = ∅ trên DFA", "PASS"],
             ["5. Myhill–Nerode & Ma trận giao", "898 cặp", "3003/3003 (MiniLang), 190/190 (CalcLang), 1326/1326 (MiniSQL); 9/741 cặp giao nhau tĩnh", "PASS"],
-            ["6. Reps O(n) & Sinh mã Lexer", "22 Suites", "5.000 lần cắt nhánh failed_states; tệp Lexer Python độc lập khớp đầu ra bộ gốc", "22/22 OK"],
+            ["6. Reps O(n) & Sinh mã Lexer", "31 Suites", "5.000 lần cắt nhánh failed_states; tệp Lexer Python độc lập khớp đầu ra bộ gốc", "31/31 OK"],
         ],
         [2.75, 1.25, 6.93, 1.5],
         font_size=11.0,
@@ -880,7 +884,7 @@ def build_slides() -> None:
         2.40,
         [
             ("Các vấn đề kỹ thuật đã xử lý: ", "Unicode động Σ(U), bù kép ~(~A)=A trên 128 ASCII, giới hạn AST ≤4096, CRLF, GNFA (DFA→RE), Ma trận giao & Sinh mã Lexer."),
-            ("Giới hạn lý thuyết của DFA (Bổ đề Bơm Chương 3.2): ", "Bình luận lồng nhau tùy ý /* /* ... */ */ tương ứng ngôn ngữ L = {a^n b^n | n≥1} (Ngôn ngữ phi ngữ cảnh - CFL, vượt bộ nhớ hữu hạn DFA)."),
+            ("Giới hạn lý thuyết của DFA (Bổ đề Bơm Chương 3.2): ", "Bình luận lồng nhau /* /* … */ */ là ngôn ngữ ngoặc cân bằng L_nested; L_nested ∩ a⁺b⁺ = {aⁿbⁿ} không chính quy nên L_nested cũng không (CFL, vượt bộ nhớ hữu hạn DFA)."),
         ],
         size=11.2,
         space_after=5,
@@ -930,7 +934,7 @@ def build_slides() -> None:
         5.38,
         1.32,
         "• Công cụ: Google Gemini / Antigravity hỗ trợ rà soát lý thuyết, kiểm tra các trường hợp biên, xây dựng hiển thị SVG 5 Tab và định dạng tài liệu.\n"
-        "• Kiểm chứng: Các thành viên đọc hiểu từng hàm trong lexer_engine/, chạy 72/72 JSON + 22/22 Unittest và chịu trách nhiệm về nội dung trình bày.",
+        "• Kiểm chứng: Các thành viên đọc hiểu từng hàm trong lexer_engine/, chạy 72/72 JSON + 31/31 Unittest và chịu trách nhiệm về nội dung trình bày.",
         size=10.5,
         color=C_TEXT,
     )
@@ -960,7 +964,7 @@ def build_slides() -> None:
     final_boxes = [
         (1.2, "Định lý Kleene (0 import re)", "Thompson · Khử ε · Subset · Direct r#\nMoore · Hopcroft · GNFA (DFA → RE)"),
         (5.1, "Đại số Σ(U) & Ma trận giao", "128 ASCII (~(~A)=A) · Giới hạn AST ≤4096\nMyhill–Nerode · Chứng nhân L(Rᵢ)∩L(Rⱼ)"),
-        (9.0, "72/72 PASS & Sinh mã Lexer", "Reps (1998) O(n) · Xuất Lexer (.py)\n22 Unittest Suites · Giao diện Web 5 Tab"),
+        (9.0, "72/72 PASS & Sinh mã Lexer", "Reps (1998) O(n) · Xuất Lexer (.py)\n31 Unittest Suites · Giao diện Web 5 Tab"),
     ]
     for x, ft, fd in final_boxes:
         add_rect(s13, x, 3.45, 3.15, 1.45, RGBColor(0x16, 0x24, 0x47), border_color=C_SKY, border_pt=1.3, rounded=True)
@@ -999,7 +1003,7 @@ def build_slides() -> None:
             "với đề tài T13: Automata-based Lexical Analyzer — Xây dựng Bộ phân tích từ vựng tổng quát theo quy trình khép kín của Định lý Kleene.\n"
             "Toàn bộ chương trình được cài đặt bằng thư viện chuẩn của Python (không dùng import re), "
             "phân hoạch bảng chữ cái Unicode động Σ(U) giữ đúng tính chất ~(~A)=A, cài đặt cả GNFA (DFA → RE), Ma trận giao nhau L(Rᵢ)∩L(Rⱼ), "
-            "bộ sinh mã Lexer độc lập kiểu Flex và vượt qua 72/72 ca kiểm thử JSON cùng 22 nhóm Unittest."
+            "bộ sinh mã Lexer độc lập kiểu Flex và vượt qua 72/72 ca kiểm thử JSON cùng 31 nhóm Unittest."
         ),
         (
             "[Thành viên 1 | 0:30 – 1:15 | Slide 2: Đặt vấn đề và 4 mục tiêu chính]\n"
@@ -1008,7 +1012,7 @@ def build_slides() -> None:
             "Nhóm đặt ra 4 mục tiêu chính: (1) Không dùng import re, đại số Boole Σ(U) trên 128 ASCII & giới hạn AST ≤ 4096 nút; "
             "(2) Cài đặt hai chiều Định lý Kleene với GNFA (DFA → RE), kiểm tra Myhill–Nerode & Ma trận giao nhau L(Rᵢ)∩L(Rⱼ); "
             "(3) Bộ quét O(n) Reps (1998), xử lý đúng dòng CRLF & xuất tệp Lexer Python độc lập kiểu Flex; "
-            "(4) Giao diện Web 5 Tab cùng 72 test cases JSON và 22 nhóm unittest."
+            "(4) Giao diện Web 5 Tab cùng 72 test cases JSON và 31 nhóm unittest."
         ),
         (
             "[Thành viên 1 | 1:15 – 2:00 | Slide 3: Mô hình Đa-Token, Unicode động Σ(U) và Ma trận giao L(Rᵢ)∩L(Rⱼ)]\n"
@@ -1063,10 +1067,10 @@ def build_slides() -> None:
             "• Tab 4: Bấm '+ Mẫu Unicode (nếu / €)' biên dịch lại, sau đó bấm 'Thử che khuất' để xem cảnh báo quy tắc bị che khuất."
         ),
         (
-            "[Thành viên 4 | 7:15 – 7:50 | Slide 10: Kết quả Kiểm thử tự động (72/72 PASS · 22 Suites) và Đối chứng mã sinh]\n"
+            "[Thành viên 4 | 7:15 – 7:50 | Slide 10: Kết quả Kiểm thử tự động (72/72 PASS · 31 Suites) và Đối chứng mã sinh]\n"
             "Kết quả kiểm thử tự động:\n"
             "• 72/72 ca kiểm thử JSON đạt: 20 mẫu RE đơn/Unicode/GNFA, 24 mẫu lỗi cú pháp RE & giới hạn AST (((a{64}){64}){64}), 28 ca quét CRLF & ký tự điều khiển ASCII.\n"
-            "• 22/22 nhóm Unittest đạt: kiểm tra bảo toàn mã nguồn, đại số Boole ~(~A)=A trên cả CharSet & DFA, GNFA (DFA→RE), Ma trận giao nhau, Reps O(n) và đối chứng với tệp Standalone Lexer (.py)."
+            "• 31/31 nhóm Unittest đạt: kiểm tra bảo toàn mã nguồn, đại số Boole ~(~A)=A trên cả CharSet & DFA, GNFA (DFA→RE), Ma trận giao nhau, Reps O(n) và đối chứng với tệp Standalone Lexer (.py)."
         ),
         (
             "[Thành viên 4 | 7:50 – 8:25 | Slide 11: Thực nghiệm và Phân tích hiệu năng trên 3 ngôn ngữ]\n"
@@ -1078,7 +1082,8 @@ def build_slides() -> None:
         (
             "[Thành viên 4 | 8:25 – 9:05 | Slide 12: Giới hạn Lý thuyết (Bổ đề Bơm), Hướng phát triển và Phân công]\n"
             "• Bên cạnh các vấn đề kỹ thuật đã xử lý trong cài đặt, nhóm phân tích giới hạn lý thuyết DFA theo Bổ đề Bơm Chương 3.2: "
-            "bình luận lồng nhau tùy ý /* /* ... */ */ tương ứng với L = {a^n b^n | n ≥ 1} thuộc lớp Ngôn ngữ phi ngữ cảnh (CFL - Chương 4).\n"
+            "bình luận lồng nhau /* /* ... */ */ là ngôn ngữ ngoặc cân bằng L_nested (không chỉ aⁿbⁿ, vì /* /* */ /* */ */ cũng hợp lệ). "
+            "Nếu L_nested chính quy thì L_nested ∩ a⁺b⁺ = {aⁿbⁿ | n ≥ 1} cũng chính quy (đóng với phép giao), mâu thuẫn Bổ đề Bơm; nên cần ngăn xếp (CFL - Chương 4).\n"
             "• Hướng phát triển: Bổ sung ngăn xếp trạng thái ngữ cảnh từ vựng và nối luồng Token của Lexer độc lập (.py) vào Parser CFG LL(1)/LR(1).\n"
             "• Phân công 25% cho mỗi thành viên và khai báo việc sử dụng công cụ AI hỗ trợ rà soát, kiểm thử."
         ),
@@ -1086,7 +1091,7 @@ def build_slides() -> None:
             "[Thành viên 4 | 9:05 – 9:30 | Slide 13: Kết luận và Hỏi đáp Q&A]\n"
             "Tổng kết 3 kết quả chính của đồ án T13: (1) Quy trình hai chiều của Định lý Kleene với 7 biểu diễn tương đương (không dùng import re); "
             "(2) Đại số Boole trên Σ(U) (~(~A)=A), giới hạn AST ≤ 4096, kiểm chứng Myhill–Nerode & Ma trận giao nhau L(Rᵢ)∩L(Rⱼ); "
-            "(3) 72/72 test case JSON + 22 nhóm Unittest + Bộ sinh mã Lexer Python độc lập kiểu Flex.\n"
+            "(3) 72/72 test case JSON + 31 nhóm Unittest + Bộ sinh mã Lexer Python độc lập kiểu Flex.\n"
             "Nhóm xin cảm ơn Cô Hồ Thị Thanh Tuyến và các bạn đã lắng nghe, rất mong nhận được câu hỏi góp ý từ Cô và các bạn."
         ),
     ]

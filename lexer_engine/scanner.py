@@ -24,7 +24,7 @@ Implements the formal DFA-driven scanning engine (Dragon Book Section 3.5 / 3.7)
 from __future__ import annotations
 
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 from .models import (
     DFA,
@@ -35,6 +35,33 @@ from .models import (
     TokenTrace,
     escape_char_display,
 )
+
+
+def states_reaching_category(dfa: DFA, category: str) -> FrozenSet[int]:
+    """
+    Tập trạng thái KHÔNG kết thúc của DFA mà từ đó còn đi tới được một trạng thái kết thúc
+    thuộc nhóm token `category` (ví dụ "comment", "literal").
+
+    Dùng cho phục hồi lỗi điều khiển bằng dữ liệu: bộ quét chỉ báo "bình luận/chuỗi chưa đóng"
+    khi DFA thực sự đang nằm giữa đường đi của một token thuộc nhóm đó, thay vì so cứng
+    các ký tự '/*', '"', "'" (vốn sai với đặc tả không có bình luận khối hoặc dùng '"' cho việc khác).
+    """
+    targets = [q for q, info in dfa.accept_states.items() if info.category == category]
+    if not targets:
+        return frozenset()
+    rev: Dict[int, List[int]] = {}
+    for src, row in dfa.transitions.items():
+        for dst in row.values():
+            rev.setdefault(dst, []).append(src)
+    seen: Set[int] = set(targets)
+    stack = list(targets)
+    while stack:
+        v = stack.pop()
+        for u in rev.get(v, ()):
+            if u not in seen:
+                seen.add(u)
+                stack.append(u)
+    return frozenset(q for q in seen if q not in dfa.accept_states)
 
 
 def _advance_line_col(text: str, start: int, end: int, line: int, col: int) -> Tuple[int, int]:
@@ -91,6 +118,10 @@ def scan_source(
     # Reps (1998) memoization table: (dfa_state, text_index) known to never reach any accept state
     failed_states: set[Tuple[int, int]] = set()
     memoized_cutoffs = 0
+
+    # Trạng thái "đang ở giữa một bình luận / một chuỗi" suy ra từ chính DFA và nhóm token của đặc tả.
+    comment_prefix_states = states_reaching_category(dfa, "comment")
+    literal_prefix_states = states_reaching_category(dfa, "literal")
 
     pos = 0
     line = 1
@@ -198,15 +229,22 @@ def scan_source(
         if visited_since_accept:
             failed_states.update(visited_since_accept)
 
-        # Detect unclosed block comment `/* ...` that entered the comment body (cursor >= pos + 2)
-        # but hit EOF without closing `*/` (so last_accept is still at pos + 1 on `/`)
+        # Bình luận chưa đóng: DFA đọc tới hết input (EOF) mà vẫn đang ở giữa đường đi của một token
+        # nhóm "comment" (ví dụ `/* ...` thiếu `*/`). Khi đó không quay lui về tiền tố ngắn hơn
+        # (như OP_DIV '/') mà báo 1 lỗi gộp cho cả phần bình luận. Điều kiện suy ra từ DFA + đặc tả,
+        # nên đặc tả không có bình luận khối thì '/*' vẫn được quét đúng Maximal Munch.
         is_unclosed_block_comment = (
-            text[pos : pos + 2] == "/*"
-            and cursor >= pos + 2
-            and (last_accept is None or last_accept[0] == pos + 1)
+            cursor == n and cursor > pos and cur_state in comment_prefix_states
         )
         if is_unclosed_block_comment:
             last_accept = None
+        # Chuỗi chưa đóng: lỗi bắt đầu bằng dấu nháy và DFA đã đi vào thân của một token nhóm "literal".
+        is_unterminated_string = (
+            not is_unclosed_block_comment
+            and text[pos] in ('"', "'")
+            and cursor > pos
+            and cur_state in literal_prefix_states
+        )
 
         if last_accept is not None and last_accept[0] > pos:
             end_pos, acc_state, acc_info = last_accept
@@ -259,7 +297,7 @@ def scan_source(
             if error_recovery == "smart_sync":
                 if is_unclosed_block_comment:
                     sync_end = n
-                elif bad_ch == '"' or (bad_ch == "'" and cursor > pos + 1):
+                elif is_unterminated_string:
                     sync_end = max(cursor, pos + 1)
                     while sync_end < n and text[sync_end] not in ("\n", "\r"):
                         sync_end += 1
@@ -273,10 +311,10 @@ def scan_source(
 
             if is_unclosed_block_comment:
                 msg = (
-                    f"Bình luận nhiều dòng '/*' chưa được đóng (unterminated block comment) "
+                    f"Bình luận chưa được đóng (unterminated comment) "
                     f"bắt đầu bằng '{display_attempt[:24]}' tại dòng {line}, cột {col}"
                 )
-            elif bad_ch == '"' or (bad_ch == "'" and cursor > pos + 1):
+            elif is_unterminated_string:
                 msg = (
                     f"Chuỗi ký tự chưa được đóng (unterminated string) bắt đầu bằng "
                     f"'{display_attempt[:24]}' tại dòng {line}, cột {col}"

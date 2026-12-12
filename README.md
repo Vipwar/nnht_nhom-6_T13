@@ -67,7 +67,7 @@ Nội dung 5 tab chính:
 # 1. Chạy 72 ca kiểm thử từ tests/test_cases.json
 python3 cli.py test
 
-# 2. Chạy 22 nhóm unittest kiểm tra bất biến toán học và đối chứng mã sinh
+# 2. Chạy 31 nhóm unittest kiểm tra bất biến toán học và đối chứng mã sinh
 python3 tests/test_suite.py -v
 
 # 3. Chuyển Min-DFA ngược về biểu thức chính quy bằng GNFA (chiều ngược Định lý Kleene)
@@ -146,7 +146,7 @@ nnht_nhom-6_T13/
 |   +-- jflap_exports/                 # Các tệp .jff xuất sẵn để mở trên JFLAP 7.x
 |-- tests/
 |   |-- test_cases.json                # 72 test case JSON có cấu trúc
-|   +-- test_suite.py                  # 22 nhóm unittest tự động
+|   +-- test_suite.py                  # 31 nhóm unittest tự động
 |-- scripts/                           # Script tạo hình minh họa, báo cáo DOCX/PDF và slide PPTX
 |   |-- generate_figures.py
 |   |-- generate_report.py

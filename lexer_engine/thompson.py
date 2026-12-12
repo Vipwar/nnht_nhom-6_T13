@@ -243,6 +243,11 @@ def eliminate_epsilon(nfa: NFA) -> NFA:
     """
     Convert an ε-NFA N = (Q, Σ(U), δ, q0, F) into an equivalent ε-free NFA N' = (Q', Σ(U), δ', q0, F')
     following Theorem 2 (UEH Formal Languages Chap 3.1 Slides 21-22).
+
+    Biến thể "đóng ε trước khi đọc": δ'(p, a) = Move(ε-closure({p}), a) và
+    F' = { p | ε-closure({p}) ∩ F ≠ ∅ }. Slide 22 dùng δ'(p, a) = δ̂(p, a) (đóng ε sau khi đọc) với
+    F' = F ∪ {q0}; hai cách nhận cùng ngôn ngữ vì phần ε-closure sau bước đọc được dồn sang đầu bước
+    đọc kế tiếp. Chỉ giữ các trạng thái đạt được từ q0, nên (a|b)*abb còn 6 trạng thái thay vì 11.
     """
     closures: Dict[int, frozenset[int]] = {
         q: nfa.epsilon_closure({q}) for q in nfa.states

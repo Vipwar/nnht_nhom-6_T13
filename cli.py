@@ -206,7 +206,11 @@ def cmd_gnfa(args: argparse.Namespace) -> int:
     print(f"Original Regex R_0   : {args.pattern}")
     print(f"Minimized DFA States : {len(min_dfa.states)} (live: {res.live_state_count})")
     print(f"Synthesized RE R_syn : {res.synthesized_regex}")
-    print(f"Equivalence Verdict  : {'PASS (L(R_0) ≡ L(R_syn))' if res.kleene_equivalent else 'FAIL'}")
+    if res.skipped:
+        verdict = "SKIPPED (RE quá lớn, không kiểm chứng được)"
+    else:
+        verdict = "PASS (L(R_0) ≡ L(R_syn))" if res.kleene_equivalent else "FAIL"
+    print(f"Equivalence Verdict  : {verdict}")
     print(f"Detail               : {res.verification_message}")
     print("-" * 88)
     for st in res.elimination_steps:
@@ -217,7 +221,7 @@ def cmd_gnfa(args: argparse.Namespace) -> int:
         for u in st["updates"]:
             print(f"      R'({u['from']} -> {u['to']}) = {u['regex']}")
     print("=" * 88)
-    return 0 if res.kleene_equivalent else 1
+    return 0 if res.kleene_equivalent is not False else 1
 
 
 def cmd_codegen(args: argparse.Namespace) -> int:
@@ -361,6 +365,16 @@ def cmd_benchmark(_args: argparse.Namespace) -> int:
         print(
             f"  {label:<56} -> panic_char: {dt_p:>6.2f} ms (cutoffs={r_p.memoized_cutoffs:>4}) | smart_sync: {dt_s:>6.2f} ms"
         )
+    # Ca kinh điển làm Maximal Munch ngây thơ suy biến O(n²): luật a+b và a, input a^n không có b.
+    # Không có bảng nhớ thì mỗi vị trí i đọc tới cuối chuỗi rồi quay lui; có bảng nhớ Reps thì mỗi
+    # cặp (trạng thái, vị trí) thất bại chỉ bị duyệt 1 lần.
+    classic = LexicalAnalyzer.compile([TokenSpec("AB", "a+b", priority=1), TokenSpec("A", "a", priority=2)])
+    for n_rep in (5000, 10000, 20000):
+        t0 = time.perf_counter()
+        r_c = classic.scan("a" * n_rep, record_traces=False)
+        dt_c = (time.perf_counter() - t0) * 1000.0
+        label = f"Reps classic: rules {{a+b, a}}, input a^{n_rep}"
+        print(f"  {label:<56} -> {dt_c:>8.2f} ms (cutoffs={r_c.memoized_cutoffs:>5}, tokens={len(r_c.tokens)})")
     print("=" * 112)
     return 0
 

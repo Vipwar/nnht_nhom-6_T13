@@ -22,13 +22,21 @@ Follows Hopcroft, Motwani & Ullman (3rd Ed., Section 3.2.2) & Sipser (Theorem 1.
 
 from __future__ import annotations
 
+import heapq
 import time
 from collections import deque
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 from .models import DFA, charset_to_regex_pattern
+from .regex_parser import MAX_AST_NODES, RegexSyntaxError
 from .verifier import check_dfa_equivalence
+
+# Ngưỡng kích thước biểu thức trên một cạnh GNFA. Khử trạng thái có thể làm RE phình theo
+# hàm mũ theo |Q| (ví dụ (a|b)*a(a|b){5}: Min-DFA 64 trạng thái), nên vượt ngưỡng thì dừng
+# sớm và báo rõ thay vì treo. Dùng chung ngưỡng với MAX_AST_NODES của parser vì RE lớn hơn
+# mức này cũng không thể nạp lại để kiểm chứng khứ hồi.
+MAX_GNFA_EXPR_NODES = MAX_AST_NODES
 
 
 # ---------------------------------------------------------------------------
@@ -40,6 +48,15 @@ class _REExpr:
     prec: int = 4  # 4=atom, 3=unary(*,+,?), 2=concat, 1=union
 
     def size(self) -> int:
+        # Cache kích thước cây: các cạnh GNFA dùng chung cây con (DAG), tính đệ quy không cache
+        # sẽ tốn thời gian hàm mũ. `_sz` không phải field của dataclass nên không ảnh hưởng eq/hash.
+        sz = self.__dict__.get("_sz")
+        if sz is None:
+            sz = self._compute_size()
+            object.__setattr__(self, "_sz", sz)
+        return sz
+
+    def _compute_size(self) -> int:
         return 1
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -76,7 +93,7 @@ class _Star(_REExpr):
     child: _REExpr
     prec: int = 3
 
-    def size(self) -> int:
+    def _compute_size(self) -> int:
         return 1 + self.child.size()
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -91,7 +108,7 @@ class _Plus(_REExpr):
     child: _REExpr
     prec: int = 3
 
-    def size(self) -> int:
+    def _compute_size(self) -> int:
         return 1 + self.child.size()
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -106,7 +123,7 @@ class _Opt(_REExpr):
     child: _REExpr
     prec: int = 3
 
-    def size(self) -> int:
+    def _compute_size(self) -> int:
         return 1 + self.child.size()
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -121,7 +138,7 @@ class _Concat(_REExpr):
     items: Tuple[_REExpr, ...]
     prec: int = 2
 
-    def size(self) -> int:
+    def _compute_size(self) -> int:
         return 1 + sum(it.size() for it in self.items)
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -140,7 +157,7 @@ class _Union(_REExpr):
     items: Tuple[_REExpr, ...]
     prec: int = 1
 
-    def size(self) -> int:
+    def _compute_size(self) -> int:
         return 1 + sum(it.size() for it in self.items)
 
     def to_regex(self, unicode_chars: FrozenSet[str]) -> str:
@@ -271,10 +288,13 @@ class GNFAEliminationResult:
     is_empty_language: bool
     live_state_count: int
     elimination_steps: List[Dict]
-    kleene_equivalent: bool
+    kleene_equivalent: Optional[bool]
     visited_pairs: int
     verification_message: str
     elapsed_ms: float
+    # True khi dừng sớm vì RE vượt MAX_GNFA_EXPR_NODES, hoặc khi R_sinh quá lớn để parser
+    # nạp lại kiểm chứng. Khi đó kleene_equivalent = None (chưa kiểm chứng), không phải False.
+    skipped: bool = False
 
     def to_dict(self) -> Dict:
         return {
@@ -286,6 +306,7 @@ class GNFAEliminationResult:
             "visited_pairs": self.visited_pairs,
             "verification_message": self.verification_message,
             "elapsed_ms": round(self.elapsed_ms, 4),
+            "skipped": self.skipped,
         }
 
 
@@ -355,6 +376,18 @@ def dfa_to_regex(dfa: DFA, verify_roundtrip: bool = True) -> GNFAEliminationResu
         if src in live and dst in live and fset:
             edges[(src, dst)] = _mk_union(edges.get((src, dst), _EMPTY), _Sym(fset))
 
+    # Danh sách kề vào/ra để chọn đỉnh khử trong O(bậc) thay vì quét toàn bộ edges mỗi lần.
+    in_adj: Dict[int, Set[int]] = {}
+    out_adj: Dict[int, Set[int]] = {}
+    for (u, v) in edges:
+        out_adj.setdefault(u, set()).add(v)
+        in_adj.setdefault(v, set()).add(u)
+
+    def _drop_edge(u: int, v: int) -> _REExpr:
+        out_adj[u].discard(v)
+        in_adj[v].discard(u)
+        return edges.pop((u, v))
+
     remaining: Set[int] = set(live)
     steps: List[Dict] = []
     unicode_chars = dfa.unicode_chars
@@ -366,40 +399,47 @@ def dfa_to_regex(dfa: DFA, verify_roundtrip: bool = True) -> GNFAEliminationResu
             return "q_accept"
         return f"D{sid}"
 
+    def _score(cand: int) -> Tuple[int, int, int, int]:
+        # Heuristic chọn đỉnh khử: ít cặp cạnh mới (in_deg * out_deg), không có vòng lặp, biểu thức nhỏ.
+        preds = [u for u in in_adj.get(cand, ()) if u != cand]
+        succs = [v for v in out_adj.get(cand, ()) if v != cand]
+        has_loop = 1 if (cand, cand) in edges else 0
+        loop_sz = edges[(cand, cand)].size() if has_loop else 0
+        in_out_sz = sum(edges[(u, cand)].size() for u in preds) + sum(
+            edges[(cand, v)].size() for v in succs
+        )
+        return (len(preds) * len(succs), has_loop, loop_sz + in_out_sz, cand)
+
+    # Hàng đợi ưu tiên với "lazy invalidation": khi khử một đỉnh, chỉ điểm số của các đỉnh kề
+    # thay đổi, nên chỉ tính lại các đỉnh đó thay vì chấm điểm lại toàn bộ |Q| đỉnh mỗi bước.
+    current_score: Dict[int, Tuple[int, int, int, int]] = {q: _score(q) for q in remaining}
+    heap: List[Tuple[Tuple[int, int, int, int], int]] = [(sc, q) for q, sc in current_score.items()]
+    heapq.heapify(heap)
+
     step_idx = 0
     while remaining:
-        # Select state minimizing new transition pairs (in_deg * out_deg) & expression complexity
-        best_state: Optional[int] = None
-        best_score: Optional[Tuple[int, int, int, int]] = None
-
-        for cand in sorted(remaining):
-            preds = [u for (u, v) in edges.keys() if v == cand and u != cand]
-            succs = [v for (u, v) in edges.keys() if u == cand and v != cand]
-            has_loop = 1 if (cand, cand) in edges else 0
-            loop_sz = edges[(cand, cand)].size() if has_loop else 0
-            in_out_sz = sum(edges[(u, cand)].size() for u in preds) + sum(
-                edges[(cand, v)].size() for v in succs
-            )
-            score = (len(preds) * len(succs), has_loop, loop_sz + in_out_sz, cand)
-            if best_score is None or score < best_score:
-                best_score = score
-                best_state = cand
-
-        assert best_state is not None
-        rip = best_state
+        rip = -999
+        while heap:
+            sc, cand = heapq.heappop(heap)
+            if cand in remaining and current_score.get(cand) == sc:
+                rip = cand
+                break
+        assert rip in remaining
         remaining.remove(rip)
+        del current_score[rip]
         step_idx += 1
 
-        loop_expr = edges.pop((rip, rip), _EMPTY)
+        loop_expr = _drop_edge(rip, rip) if (rip, rip) in edges else _EMPTY
         loop_star = _mk_star(loop_expr)
 
-        preds_list = sorted(u for (u, v) in list(edges.keys()) if v == rip and u != rip)
-        succs_list = sorted(v for (u, v) in list(edges.keys()) if u == rip and v != rip)
+        preds_list = sorted(u for u in in_adj.get(rip, ()) if u != rip)
+        succs_list = sorted(v for v in out_adj.get(rip, ()) if v != rip)
 
-        in_exprs = {u: edges.pop((u, rip)) for u in preds_list}
-        out_exprs = {v: edges.pop((rip, v)) for v in succs_list}
+        in_exprs = {u: _drop_edge(u, rip) for u in preds_list}
+        out_exprs = {v: _drop_edge(rip, v) for v in succs_list}
 
         updates_trace: List[Dict] = []
+        oversized: Optional[int] = None
         for u in preds_list:
             for v in succs_list:
                 if u == ACCEPT or v == START:
@@ -407,7 +447,12 @@ def dfa_to_regex(dfa: DFA, verify_roundtrip: bool = True) -> GNFAEliminationResu
                 bridge = _mk_concat(_mk_concat(in_exprs[u], loop_star), out_exprs[v])
                 old_uv = edges.get((u, v), _EMPTY)
                 new_uv = _mk_union(old_uv, bridge)
+                if new_uv.size() > MAX_GNFA_EXPR_NODES:
+                    oversized = new_uv.size()
+                    break
                 edges[(u, v)] = new_uv
+                out_adj.setdefault(u, set()).add(v)
+                in_adj.setdefault(v, set()).add(u)
                 if len(updates_trace) < 16:
                     expr_txt = new_uv.to_regex(unicode_chars)
                     updates_trace.append(
@@ -417,6 +462,33 @@ def dfa_to_regex(dfa: DFA, verify_roundtrip: bool = True) -> GNFAEliminationResu
                             "regex": expr_txt if len(expr_txt) <= 120 else expr_txt[:117] + "...",
                         }
                     )
+            if oversized is not None:
+                break
+
+        if oversized is not None:
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            return GNFAEliminationResult(
+                synthesized_regex="",
+                is_empty_language=False,
+                live_state_count=len(live),
+                elimination_steps=steps,
+                kleene_equivalent=None,
+                visited_pairs=0,
+                verification_message=(
+                    f"Dừng khử trạng thái ở bước {step_idx} (khử {state_label(rip)}): biểu thức trên một cạnh "
+                    f"đã đạt {oversized} nút, vượt ngưỡng {MAX_GNFA_EXPR_NODES}. Kích thước RE sinh bởi GNFA "
+                    f"tăng theo hàm mũ theo số trạng thái ({len(live)} trạng thái sống), nên không xuất R_sinh."
+                ),
+                elapsed_ms=elapsed,
+                skipped=True,
+            )
+
+        for q in set(preds_list) | set(succs_list):
+            if q in remaining:
+                sc = _score(q)
+                if sc != current_score[q]:
+                    current_score[q] = sc
+                    heapq.heappush(heap, (sc, q))
 
         loop_txt = loop_expr.to_regex(unicode_chars) if not isinstance(loop_expr, _Empty) else "∅"
         steps.append(
@@ -442,9 +514,27 @@ def dfa_to_regex(dfa: DFA, verify_roundtrip: bool = True) -> GNFAEliminationResu
         from .subset_construction import nfa_to_dfa
         from .thompson import build_token_nfa
 
-        syn_nfa, _ = build_token_nfa(
-            synthesized, token_name="GNFA_SYN", extra_unicode=unicode_chars
-        )
+        try:
+            syn_nfa, _ = build_token_nfa(
+                synthesized, token_name="GNFA_SYN", extra_unicode=unicode_chars
+            )
+        except RegexSyntaxError as exc:
+            # R_sinh hợp lệ về ngữ nghĩa nhưng vượt giới hạn AST của parser (MAX_AST_NODES):
+            # không nạp lại được nên báo "chưa kiểm chứng" thay vì làm sập cả pipeline.
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            return GNFAEliminationResult(
+                synthesized_regex=synthesized,
+                is_empty_language=False,
+                live_state_count=len(live),
+                elimination_steps=steps,
+                kleene_equivalent=None,
+                visited_pairs=0,
+                verification_message=(
+                    f"Đã sinh R_sinh ({len(synthesized)} ký tự) nhưng không nạp lại để kiểm chứng khứ hồi được: {exc}"
+                ),
+                elapsed_ms=elapsed,
+                skipped=True,
+            )
         syn_sub, _ = nfa_to_dfa(syn_nfa, record_steps=False)
         syn_min = minimize_dfa(syn_sub).minimized_dfa
         eq = check_dfa_equivalence(dfa, syn_min, check_token_names=False)

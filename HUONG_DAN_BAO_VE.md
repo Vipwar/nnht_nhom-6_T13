@@ -48,7 +48,7 @@
 > - **Định lý 1 (Slide 18):** Đơn định hóa tập con chuyển NFA/$\varepsilon$-NFA sang Subset DFA (`subset_construction.py`).
 > - **Mục 2.5 (Slide 43–57):** Phương pháp trực tiếp chuyển RE sang Direct DFA qua cây cú pháp $r\cdot \#$ và bảng `followpos` (`direct_dfa.py`).
 > - **Giải thuật 3.6 (Slide 58):** Tối thiểu hóa DFA bằng cả hai thuật toán Moore và Hopcroft (`dfa_minimizer.py`).
-> - **Chiều ngược Định lý Kleene (Hopcroft Mục 3.2.1):** Khử trạng thái trên GNFA (`DFA -> Regular Expression`) trong `gnfa.py`, sau đó biên dịch ngược $R_{\text{sinh}}$ để kiểm tra $L(R_{\text{gốc}}) \equiv L(R_{\text{sinh}})$.
+> - **Chiều ngược Định lý Kleene (Hopcroft Mục 3.2.2):** Khử trạng thái trên GNFA (`DFA -> Regular Expression`) trong `gnfa.py`, sau đó biên dịch ngược $R_{\text{sinh}}$ để kiểm tra $L(R_{\text{gốc}}) \equiv L(R_{\text{sinh}})$.
 
 **Câu 3. Làm thế nào hệ thống vừa quét được chuỗi tiếng Việt UTF-8 (`"Xin chào UEH"`), vừa cho phép khai báo trực tiếp từ khóa/ký hiệu Unicode trong Regex (như `nếu`, `€`, `[^€]`) mà bảng chữ cái $\Sigma$ của DFA vẫn hữu hạn nhỏ gọn và bảo toàn luật bù kép $\sim(\sim A) = A$?**
 > **Trả lời:** Hệ thống áp dụng kỹ thuật phân hoạch bảng chữ cái Unicode động $\Sigma(U)$ trong `models.py` và `regex_parser.py`:
@@ -206,7 +206,7 @@
 ### Nhóm D — Khử trạng thái GNFA, Đại số Boole, Ma trận Giao nhau và Sinh mã Lexer
 
 **Câu 33. Thuật toán GNFA State Elimination (`dfa_to_regex` trong `gnfa.py`) chuyển DFA ngược về Biểu thức chính quy như thế nào?**
-> **Trả lời:** Theo chứng minh chiều ngược của Định lý Kleene (Hopcroft, Motwani & Ullman, Mục 3.2.1):
+> **Trả lời:** Theo chứng minh chiều ngược của Định lý Kleene (Hopcroft, Motwani & Ullman, Mục 3.2.2):
 > 1. Lọc bỏ các trạng thái không đạt tới được hoặc không có đường đi tới $F$; thêm đỉnh đầu mới $q_{\text{start}} \xrightarrow{\varepsilon} D_0$ và đỉnh cuối mới $q_{\text{accept}}$ nhận cung $\varepsilon$ từ mọi $f \in F$.
 > 2. Ở mỗi bước, chọn đỉnh trung gian $q_{\text{rip}}$ có tích bậc vào nhân bậc ra $\text{in\_deg}(q) \times \text{out\_deg}(q)$ nhỏ nhất để giữ biểu thức kết quả gọn.
 > 3. Cập nhật nhãn biểu thức cho mọi cặp $(q_i, q_j)$ đi qua $q_{\text{rip}}$:

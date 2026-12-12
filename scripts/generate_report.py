@@ -645,6 +645,9 @@ def export_pdf_via_chromium(blocks: List[dict], pdf_path: Path) -> None:
 
 
 def build_report() -> None:
+    from _doc_facts import check_unit_test_count
+
+    check_unit_test_count()
     HTML_BLOCKS.clear()
     test_rep = run_json_test_report()
     lex_mini = LexicalAnalyzer.from_preset("minilang")
@@ -836,8 +839,8 @@ def build_report() -> None:
     )
     add_bullet(
         doc,
-        "Kiểm thử tự động với 72 Test Cases JSON, 22 Unittest Suites và Giao diện Web 5 Tab: ",
-        "Thiết kế 72 ca kiểm thử JSON có cấu trúc (20 mẫu RE đơn/Unicode/GNFA, 24 mẫu lỗi cú pháp RE và giới hạn AST, 28 mẫu quét mã nguồn) cùng 22 nhóm Unittest kiểm tra các bất biến toán học "
+        "Kiểm thử tự động với 72 Test Cases JSON, 31 Unittest Suites và Giao diện Web 5 Tab: ",
+        "Thiết kế 72 ca kiểm thử JSON có cấu trúc (20 mẫu RE đơn/Unicode/GNFA, 24 mẫu lỗi cú pháp RE và giới hạn AST, 28 mẫu quét mã nguồn) cùng 31 nhóm Unittest kiểm tra các bất biến toán học "
         "và giao diện Web 5 tab hiển thị đồ thị SVG, ma trận giao nhau, các bước khử GNFA và mô phỏng từng bước trên DFA.",
     )
 
@@ -874,10 +877,11 @@ def build_report() -> None:
             "• Định lý 3 (Cấu trúc Thompson, 1968 — Slide 24–30 Chương 3.1): Mọi RE r đều chuyển được thành ε-NFA N = (Q, Σ, δ, q₀, {f}) "
             "có 1 đỉnh đầu (in-deg = 0), 1 đỉnh kết thúc (out-deg = 0), tối đa 2|r| trạng thái và bậc ra mỗi đỉnh ≤ 2.",
             "• Định lý 2 (Khử chuyển tiếp rỗng ε-NFA → NFA không ε — Slide 21–22 Chương 3.1): Dựng NFA không ε tương đương "
-            "N' = (Q, Σ, δ', q₀, F') với δ'(p, a) = ε-closure(Move(ε-closure({p}), a)) và F' = { p ∈ Q | ε-closure({p}) ∩ F ≠ ∅ }.",
+            "N' = (Q, Σ, δ', q₀, F'). Slide 22 dùng δ'(p, a) = δ̂(p, a) (lấy ε-closure sau khi đọc a) và F' = F ∪ {q₀} nếu ε-closure(q₀) ∩ F ≠ ∅; "
+            "chương trình cài biến thể tương đương δ'(p, a) = Move(ε-closure({p}), a), F' = { p ∈ Q | ε-closure({p}) ∩ F ≠ ∅ } (đóng ε ở đầu bước đọc, xem Mục 4.2).",
             "• Định lý 1 & Myhill–Nerode (Subset DFA & Tối thiểu hóa Moore/Hopcroft): D₀ = ε-closure({q₀}), δ_D(S, a) = ε-closure(Move(S, a)). "
             "DFA tối giản là duy nhất (sai khác đẳng cấu) khi mọi cặp trạng thái phân biệt (p, q) đều tồn tại chuỗi phân biệt w sao cho τ(δ̂(p, w)) ≠ τ(δ̂(q, w)).",
-            "• Chiều ngược Định lý Kleene (Khử trạng thái GNFA: DFA → RE — Hopcroft Mục 3.2.1): Bổ sung q_start --ε--> D₀ và ∀f ∈ F: f --ε--> q_accept, "
+            "• Chiều ngược Định lý Kleene (Khử trạng thái GNFA: DFA → RE — Hopcroft Mục 3.2.2): Bổ sung q_start --ε--> D₀ và ∀f ∈ F: f --ε--> q_accept, "
             "sau đó khử lần lượt từng đỉnh trung gian q_rip theo công thức: R'(qᵢ, qⱼ) = R(qᵢ, qⱼ) | R(qᵢ, q_rip)·(R(q_rip, q_rip))*·R(q_rip, qⱼ) cho đến khi thu được R(q_start, q_accept) ≡ R_gốc.",
         ],
     )
@@ -894,7 +898,7 @@ def build_report() -> None:
         doc,
         "Quy tắc khớp dài nhất (Maximal Munch), ưu tiên luật và bảng nhớ tuyến tính O(n) (Reps, 1998): ",
         "Tại vị trí `pos`, bộ quét chọn tiền tố dài nhất đưa DFA tới trạng thái kết thúc; nếu cùng độ dài khớp nhiều luật (`if` ∈ `L(KW_IF) ∩ L(IDENTIFIER)`), chọn luật có chỉ số ưu tiên nhỏ nhất. "
-        "Để tránh suy biến bậc hai O(n²) trên các chuỗi chưa đóng dài, bộ quét lưu tập `failed_states` chứa các cặp `(state, cursor)` đã thất bại (Reps, 1998), đảm bảo mỗi cặp `(q, i)` chỉ xét tối đa 1 lần nên độ phức tạp đạt O(|Q|·n) = O(n).",
+        "Để tránh suy biến bậc hai O(n²) trên các chuỗi chưa đóng dài, bộ quét lưu tập `failed_states` chứa các cặp `(state, cursor)` đã thất bại (Reps, 1998), đảm bảo mỗi cặp `(q, i)` chỉ xét tối đa 1 lần nên thời gian là O(|Q|·n) và bảng nhớ tốn O(|Q|·n) bộ nhớ trong trường hợp xấu nhất; khi bộ luật (tức DFA) cố định thì đây là O(n).",
     )
 
     # =========================================================================
@@ -988,7 +992,7 @@ def build_report() -> None:
         "`atom → '(' expr ')' | char_class | '.' | escape | 'ε' | literal`. "
         "Ba cơ chế kiểm tra và chuẩn hóa chính gồm: "
         "(1) **Giới hạn số nút AST lồng nhau (`MAX_AST_NODES = 4096`)**: mặc dù giới hạn đơn lẻ `MAX_QUANTIFIER_BOUND = 64` ngăn được `a{100}`, "
-        "các biểu thức lồng nhau như `(((a{64}){64}){64})` vẫn có thể nhân bản cây cú pháp lên tới `528.483` nút; parser ước lượng kích thước cây con trong `O(1)` trước khi nhân bản và dừng ngay nếu vượt `4.096` nút; "
+        "các biểu thức lồng nhau như `(((a{64}){64}){64})` vẫn có thể nhân bản cây cú pháp lên tới `2·64³ − 1 = 524.287` nút; parser ước lượng kích thước cây con trong `O(1)` trước khi nhân bản và dừng ngay nếu vượt `4.096` nút; "
         "(2) **Lớp ký tự trên `Σ(U)` bao phủ 128 ASCII (`0x00..0x7F`, gồm cả `\\0`, `\\f`, `\\v`, `\\x7f`, `\\xHH`, `\\uHHHH`)**: thu thập tập `U = explicit_unicode_chars()` trước khi tạo các nút `CharSetNode`, đảm bảo phép phủ định `[^C]` giữ đúng tính chất `~(~C) = C`; "
         "(3) Kiểm tra **24 dạng lỗi cú pháp RE** (`RE-ERR-01..24`) kèm vị trí cột xảy ra lỗi.",
     )
@@ -998,9 +1002,11 @@ def build_report() -> None:
         doc,
         "Duyệt hậu tố trên AST, mỗi mảnh Thompson ε-NFA giữ tính chất `in-deg(start) = 0` và `out-deg(end) = 0`, cho phép nút nối `ConcatNode(L, R)` "
         "gộp trực tiếp đỉnh cuối của L với đỉnh đầu của R. Trên biểu thức `(a|b)*abb`, thuật toán tạo ra **11 trạng thái (`q0..q10`)** khớp với Slide 38 Chương 3.1 (Hình 2). "
-        "Hàm `eliminate_epsilon(nfa)` cài đặt **Định lý 2 (Slide 21–22)**: "
-        "tính `closures[s] = ε-closure({s})`, cập nhật nhãn kết thúc theo độ ưu tiên và tạo cung trực tiếp "
-        "`δ_no_eps(s, c) = ε-closure(Move(closures[s], c))`, giảm số trạng thái của `(a|b)*abb` từ 11 xuống 6 (và giảm `MiniLang` từ 170 xuống 96 trạng thái).",
+        "Hàm `eliminate_epsilon(nfa)` cài đặt **Định lý 2 (Slide 21–22)** theo biến thể \"đóng ε trước khi đọc ký tự\": "
+        "tính `closures[s] = ε-closure({s})`, đặt `F' = { s | closures[s] ∩ F ≠ ∅ }` (gán nhãn token theo độ ưu tiên) và tạo cung trực tiếp "
+        "`δ_no_eps(s, c) = Move(closures[s], c)`. Slide 22 lấy ε-closure **sau** khi đọc (`δ' = δ̂`, `F' = F ∪ {q₀}`); hai cách nhận cùng một ngôn ngữ vì phần ε-closure "
+        "mà Slide 22 lấy sau bước đọc được dồn sang đầu bước đọc kế tiếp, và `F'` của chương trình đã chứa mọi trạng thái đi tới `F` chỉ bằng cung ε. "
+        "Do mỗi cung mới chỉ trỏ tới đích của một cung ký tự, chỉ cần giữ các trạng thái đạt được từ `q₀`, nên số trạng thái của `(a|b)*abb` giảm từ 11 xuống 6 (và `MiniLang` từ 170 xuống 96).",
     )
     add_figure(
         doc,
@@ -1035,10 +1041,11 @@ def build_report() -> None:
     add_heading_2(doc, "4.5. Thuật toán 5 — Tối thiểu hóa Moore/Hopcroft, Myhill–Nerode và Khử trạng thái GNFA (DFA → RE)")
     add_body(
         doc,
-        "Module `dfa_minimizer.py` cài đặt song song hai thuật toán **Moore (`O(p·|Q|²)`)** và **Hopcroft (`O(p·|Q|log|Q|)`)** trên phân hoạch đa-token `Π₀ = {Q \\ F ∪ {DEAD}} ∪ {F_{T₁}, ..., F_{T_m}}`, cùng hàm lấy phần bù `complement_dfa(D)` kiểm tra `~(~L) = L`. "
+        "Module `dfa_minimizer.py` cài đặt song song hai thuật toán **Moore (`O(p·|Q|²)`)** và **Hopcroft (`O(p·|Q|log|Q|)`** — khối đánh số nguyên kèm bảng `trạng thái → khối`, hàng đợi `W` là tập các cặp `(khối, c)`, mỗi splitter chỉ chạm các khối giao với `X = δ⁻¹(A, c)` nên tốn `O(|X|)`) trên phân hoạch đa-token `Π₀ = {Q \\ F ∪ {DEAD}} ∪ {F_{T₁}, ..., F_{T_m}}`, cùng hàm lấy phần bù `complement_dfa(D)` kiểm tra `~(~L) = L`. "
         "Module `verifier.py` sử dụng **Product Automaton** đối chiếu tương đương giữa các mô hình và hàm `verify_dfa_is_minimal(dfa)` tìm chuỗi phân biệt Myhill–Nerode cho từng cặp trạng thái (`3.003/3.003` cặp trên `MiniLang`). "
         "Ở chiều ngược của Định lý Kleene, module `gnfa.py` cài đặt thuật toán **GNFA State Elimination (`dfa_to_regex`)**: lược bỏ các đỉnh không đạt tới được hoặc không đi tới tập kết thúc, nối `q_start --ε--> D₀` và `F --ε--> q_accept`, "
-        "chọn đỉnh khử có tích `in_deg(q) × out_deg(q)` nhỏ nhất kết hợp rút gọn đại số (`∅·R = ∅`, `ε·R = R`, `r·r* = r+`) để sinh biểu thức `R_sinh` (ví dụ `(a|b)*abb` → `b*a(a|ba|bb(a|b+a))*bb`) và biên dịch ngược kiểm tra `L(R_gốc) ≡ L(R_sinh)`.",
+        "chọn đỉnh khử có tích `in_deg(q) × out_deg(q)` nhỏ nhất kết hợp rút gọn đại số (`∅·R = ∅`, `ε·R = R`, `r·r* = r+`) để sinh biểu thức `R_sinh` (ví dụ `(a|b)*abb` → `b*a(a|ba|bb(a|b+a))*bb`) và biên dịch ngược kiểm tra `L(R_gốc) ≡ L(R_sinh)`. "
+        "Vì kích thước RE sinh ra có thể tăng theo hàm mũ theo số trạng thái, `dfa_to_regex` dừng sớm và báo rõ khi biểu thức trên một cạnh vượt 4.096 nút (vd `(a|b)*a(a|b){4}` có Min-DFA 32 trạng thái).",
     )
 
     add_heading_2(doc, "4.6. Thuật toán 6 — Bộ quét O(n) (Reps, 1998) và Bộ sinh mã Lexer độc lập kiểu Flex")
@@ -1056,6 +1063,7 @@ def build_report() -> None:
             "7.     cur ← nxt; cursor += 1; visited_path.append((cur, cursor)); IF ACCEPT[cur] THEN last_accept ← (cursor, ACCEPT[cur])",
             "8.   FOR (st, idx) IN visited_path WHERE idx > (last_accept.pos IF last_accept ELSE pos): failed_states.add((st, idx))",
             "9.   IF last_accept ≠ NULL THEN Emit Token & pos ← last_accept.pos ELSE Phục hồi lỗi theo panic_char / smart_sync",
+            "     // \"Bình luận / chuỗi chưa đóng\" suy ra từ DFA: trạng thái dừng còn đi tới được token nhóm comment / literal (không so cứng '/*', '\"').",
             "• Bộ sinh mã kiểu Flex (codegen.py): Xuất trực tiếp các bảng tĩnh ASCII_CLASS_MAP[128], UNICODE_CLASS_MAP, TRANSITIONS[|Q|][p], ACCEPT_TABLE cùng vòng lặp Reps O(n) thành 1 tệp Python độc lập (~527 dòng cho MiniLang, không dùng import re, không phụ thuộc lexer_engine).",
         ],
         fill="F8FAFC",
@@ -1065,11 +1073,11 @@ def build_report() -> None:
 
     add_heading_2(doc, "4.7. Phân tích độ phức tạp và xử lý các trường hợp biên")
     comp_rows = [
-        ["Regex Parser + Σ(U) + Giới hạn AST", "O(|R|), nút ≤ 4096", "O(|R|)", "Chặn biểu thức (((a{64}){64}){64}) trong O(1); bao phủ 128 ASCII + Σ(U) giữ ~(~A)=A; 24 mẫu lỗi RE"],
-        ["Thompson & Khử ε (Định lý 2)", "O(|Q_N|² + |Q_N|·p)", "O(|Q_N|·p)", "Khử toàn bộ cung ε, giữ đúng nhãn ưu tiên token (MiniLang: 170 → 96 TT)"],
-        ["Subset DFA & Ma trận L(Rᵢ)∩L(Rⱼ)", "Subset: O(|Q_D|·p)\nGiao: O(∑|Qᵢ||Qⱼ|p)", "O(|Q_D|·p)", "Gom Σ(U) thành 44 lớp trên MiniLang; kiểm tra 741 cặp giao nhau trong ~13 ms kèm chứng nhân"],
-        ["Moore/Hopcroft & GNFA (DFA→RE)", "Hopcroft: O(p|Q|log|Q|)\nGNFA: O(|Q|³)", "O(p·|Q|)", "Moore khớp Hopcroft; kiểm chứng Myhill–Nerode 3003/3003 cặp và L(R_gốc) ≡ L(R_sinh)"],
-        ["O(n) Scanner & Sinh mã Lexer", "Tuyến tính O(n)\n(nhờ failed_states)", "O(n)", "Tránh O(n²) trên chuỗi lỗi 10 KB; STRING_LIT loại trừ \\r trên CRLF; xuất Lexer độc lập .py"],
+        ["Regex Parser + Σ(U) + Giới hạn AST", "O(|R| + N_AST)\nN_AST ≤ 4096", "O(N_AST)", "{m,n} nhân bản cây con nên N_AST có thể ≫ |R| (vd (a{63}){30} có |R| = 11 nhưng ~3.800 nút); ước lượng trước và chặn (((a{64}){64}){64}); 24 mẫu lỗi RE"],
+        ["Thompson & Khử ε (Định lý 2)", "Thompson: O(N_AST)\nKhử ε: O(|Q_N|·(|Q_N| + |E_N|))", "O(|Q_N|²) cạnh mới (xấu nhất)", "Khử toàn bộ cung ε, giữ đúng nhãn ưu tiên token (MiniLang: 170 → 96 TT)"],
+        ["Subset DFA & Ma trận L(Rᵢ)∩L(Rⱼ)", "Subset: O(|Q_D|·p·(|Q_N| + |E_N|)), |Q_D| ≤ 2^|Q_N|\nGiao: O(∑|Qᵢ||Qⱼ|p)", "O(|Q_D|·(p + |Q_N|))", "Chặn ở 5.000 trạng thái (cả Subset lẫn Direct DFA); gom Σ(U) thành 44 lớp trên MiniLang; 741 cặp giao nhau kèm chứng nhân"],
+        ["Moore/Hopcroft & GNFA (DFA→RE)", "Moore: O(p·|Q|²)\nHopcroft: O(p·|Q|·log|Q|)\nGNFA: O(|Q|³) lần cập nhật cạnh", "Min-DFA: O(p·|Q|)\nGNFA: kích thước RE có thể tăng theo hàm mũ theo |Q|", "Moore khớp Hopcroft; Myhill–Nerode 3003/3003 cặp; GNFA dừng an toàn khi biểu thức trên 1 cạnh vượt 4.096 nút"],
+        ["Scanner (Reps) & Sinh mã Lexer", "O(|Q|·n), tức O(n) khi DFA cố định", "O(|Q|·n) cho failed_states (xấu nhất)", "Ca kinh điển {a+b, a} trên aⁿ: thời gian tăng tuyến tính theo n; STRING_LIT loại trừ \\r trên CRLF; xuất Lexer độc lập .py"],
     ]
     add_styled_table(
         doc,
@@ -1087,9 +1095,9 @@ def build_report() -> None:
     add_body(
         doc,
         "Chương trình được chia thành 3 tầng tách biệt: "
-        "(1) Tầng lõi thuật toán `lexer_engine/` (11 module chỉ dùng thư viện chuẩn Python, không cài đặt gói ngoài và **không dùng `import re`** — gồm cả `gnfa.py` và `codegen.py`); "
+        "(1) Tầng lõi thuật toán `lexer_engine/` (11 module thuật toán cùng `__init__.py` và `presets.py`, chỉ dùng thư viện chuẩn Python, không cài đặt gói ngoài và **không dùng `import re`** — gồm cả `gnfa.py` và `codegen.py`); "
         "(2) Tầng giao diện gồm ứng dụng Web 5 tab (`app.py` + `web/`) và công cụ dòng lệnh 9 lệnh con (`cli.py`); "
-        "(3) Tầng kiểm thử tự động và đối chiếu định dạng (`tests/test_cases.json` gồm **72 test cases**, `tests/test_suite.py` gồm **22 nhóm unittest**, `jflap_export.py` xuất/nhập XML `.jff`). "
+        "(3) Tầng kiểm thử tự động và đối chiếu định dạng (`tests/test_cases.json` gồm **72 test cases**, `tests/test_suite.py` gồm **31 nhóm unittest**, `jflap_export.py` xuất/nhập XML `.jff`). "
         "Bảng 2 phân định rõ phần nhóm tự cài đặt và các thư viện chuẩn được sử dụng:",
     )
 
@@ -1105,7 +1113,7 @@ def build_report() -> None:
             "Python stdlib `http.server`, `argparse`, `json`; HTML5/CSS/JS và SVG thuần trên trình duyệt",
         ],
         [
-            "tests/test_suite.py (72 test cases JSON + 22 unittest kiểm tra Định lý Kleene, ~(~A)=A, giới hạn AST & đối chứng mã sinh)",
+            "tests/test_suite.py (72 test cases JSON + 31 unittest kiểm tra Định lý Kleene, ~(~A)=A, giới hạn AST & đối chứng mã sinh)",
             "Nhóm thiết kế kịch bản & sinh chuỗi kiểm thử",
             "Python `unittest`, `ast` (kiểm tra tự động không có `import re` trong lõi & tệp sinh mã)",
         ],
@@ -1175,12 +1183,12 @@ def build_report() -> None:
     # =========================================================================
     add_heading_1(doc, "6. Test case, kết quả thực nghiệm và phân tích")
 
-    add_heading_2(doc, "6.1. Thiết kế bộ 72 Test Cases JSON và 22 nhóm Unittest")
+    add_heading_2(doc, "6.1. Thiết kế bộ 72 Test Cases JSON và 31 nhóm Unittest")
     add_body(
         doc,
         f"Bộ kiểm thử có cấu trúc trong `tests/test_cases.json` gồm **{test_rep['total']} ca kiểm thử** "
-        f"(20 ca RE đơn/Unicode/GNFA, 24 ca lỗi cú pháp RE và giới hạn AST, cùng 28 ca quét từ vựng đa ngôn ngữ) kết hợp với **22 nhóm Unittest** trong `tests/test_suite.py`. "
-        f"Kết quả chạy tự động đạt **{test_rep['passed']}/{test_rep['total']} PASS ({test_rep['pass_rate']}%)** trên JSON và **22/22 OK** trên Unittest. "
+        f"(20 ca RE đơn/Unicode/GNFA, 24 ca lỗi cú pháp RE và giới hạn AST, cùng 28 ca quét từ vựng đa ngôn ngữ) kết hợp với **31 nhóm Unittest** trong `tests/test_suite.py`. "
+        f"Kết quả chạy tự động đạt **{test_rep['passed']}/{test_rep['total']} PASS ({test_rep['pass_rate']}%)** trên JSON và **31/31 OK** trên Unittest. "
         f"Bảng 3 tóm tắt các nhóm kịch bản kiểm thử và các tính chất được đối chiếu:",
     )
 
@@ -1294,6 +1302,8 @@ def build_report() -> None:
         doc,
         "Tác dụng của bảng nhớ Reps (1998) và Ma trận giao nhau tĩnh L(Rᵢ) ∩ L(Rⱼ): ",
         "Trên chuỗi chưa đóng dài 10.000 ký tự (`\"` + `\\\"` * 5000), bảng nhớ `failed_states` thực hiện **5.000 lần cắt nhánh O(1)**, giữ thời gian quét ở mức vài chục mili-giây thay vì tăng bậc hai O(n²). "
+        "Hai ca `\"` + `a`·10.000 và `/*` + `x`·10.000 trong benchmark không có quay lui lặp lại (cutoffs = 0): chúng kiểm tra lỗi chưa đóng chứ không phải ca suy biến. "
+        "Ca suy biến kinh điển là bộ luật `{a+b, a}` trên chuỗi `aⁿ` (không có `b`): bản ngây thơ mất O(n²), còn bộ quét có n − 2 lần cắt nhánh và thời gian tăng tuyến tính khi n tăng từ 5.000 lên 20.000 (`cli.py benchmark`). "
         "Đồng thời, ma trận giao nhau cho thấy 732/741 cặp quy tắc của `MiniLang` rời nhau đôi một và 9 cặp giao nhau còn lại đều là quan hệ bao hàm có chủ đích `KW_* / BOOL_LIT ⊂ IDENTIFIER`.",
     )
 
@@ -1316,9 +1326,10 @@ def build_report() -> None:
         "Giới hạn lý thuyết của Automata hữu hạn (chứng minh bằng Bổ đề Bơm — Pumping Lemma Chương 3.2): ",
         "Mặc dù hệ thống nhận diện được bình luận nhiều dòng không lồng nhau `/* ... */` bằng biểu thức `/\\*([^*]|\\*+[^*/])*\\*+/`, "
         "một DFA thuần túy **không thể** nhận diện bình luận nhiều dòng **lồng nhau tùy ý** (`/* ... /* ... */ ... */`, như trong Rust hoặc Swift). "
-        "Nếu đặt `a = \"/*\"` và `b = \"*/\"`, cấu trúc cân bằng này tương ứng với ngôn ngữ `L = { a^n b^n | n ≥ 1 }`. "
-        "Theo **Bổ đề Bơm (Chương 3.2)**, với hằng số bơm `p = |Q|`, chọn `w = a^p b^p ∈ L`; mọi cách tách `w = xyz` thỏa `|xy| ≤ p`, `|y| ≥ 1` "
-        "đều có `y = a^k (k ≥ 1)`, dẫn đến `xy²z = a^{p+k} b^p ∉ L` (mâu thuẫn). Tương tự, cú pháp thụt lề phụ thuộc ngữ cảnh (`INDENT`/`DEDENT` trong Python) cũng cần thêm ngăn xếp lưu mức cột.",
+        "Đặt `a = \"/*\"`, `b = \"*/\"` và bỏ qua nội dung bình luận, các bình luận lồng nhau hợp lệ tạo thành ngôn ngữ ngoặc cân bằng `L_nested` (ngôn ngữ Dyck) — không phải `{ aⁿbⁿ }`, vì chẳng hạn `aababb` (`/* /* */ /* */ */`) cũng hợp lệ. "
+        "Giả sử `L_nested` chính quy. Lớp ngôn ngữ chính quy đóng với phép giao, nên `L_nested ∩ L(a⁺b⁺) = { aⁿbⁿ | n ≥ 1 }` cũng phải chính quy. "
+        "Theo **Bổ đề Bơm (Chương 3.2)**, với hằng số bơm `p`, chọn `w = a^p b^p`; mọi cách tách `w = xyz` thỏa `|xy| ≤ p`, `|y| ≥ 1` "
+        "đều có `y = a^k (k ≥ 1)`, dẫn đến `xy²z = a^{p+k} b^p` không thuộc ngôn ngữ (mâu thuẫn), nên `L_nested` không chính quy. Tương tự, cú pháp thụt lề phụ thuộc ngữ cảnh (`INDENT`/`DEDENT` trong Python) cũng cần thêm ngăn xếp lưu mức cột.",
     )
 
     add_heading_2(doc, "7.2. Hướng phát triển tiếp theo")
@@ -1345,7 +1356,7 @@ def build_report() -> None:
         "cấu trúc Thompson `ε-NFA`, khử `ε` (Định lý 2), `Subset DFA`, phương pháp trực tiếp `Direct RE → DFA` đơn lẻ và đa-token (`r·#`), tối thiểu hóa `Moore & Hopcroft`, "
         "khử trạng thái **GNFA (`DFA → RE`)**, **Ma trận giao nhau tĩnh `L(Rᵢ) ∩ L(Rⱼ)`**, kiểm tra tính tối giản **Myhill–Nerode**, "
         "bộ quét tuyến tính `O(n)` (Reps, 1998) và **Bộ sinh mã Lexer Python độc lập kiểu Flex**. "
-        "Chương trình vượt qua **72/72 ca kiểm thử JSON** cùng **22/22 nhóm Unittest**, đi kèm giao diện Web 5 tab hỗ trợ trực quan hóa quá trình hoạt động của từng thuật toán.",
+        "Chương trình vượt qua **72/72 ca kiểm thử JSON** cùng **31/31 nhóm Unittest**, đi kèm giao diện Web 5 tab hỗ trợ trực quan hóa quá trình hoạt động của từng thuật toán.",
     )
 
     # =========================================================================
@@ -1404,7 +1415,7 @@ def build_report() -> None:
             "4",
             "[Họ tên TV 4]",
             "[MSSV 4]",
-            "Cài đặt `scanner.py` (Reps 1998 O(n)), `codegen.py` (Standalone Lexer Generator), `app.py`, `cli.py`, Giao diện Web 5 Tab & bộ 72 test cases + 22 unittest; demo Tab 1, 4, 5.",
+            "Cài đặt `scanner.py` (Reps 1998 O(n)), `codegen.py` (Standalone Lexer Generator), `app.py`, `cli.py`, Giao diện Web 5 Tab & bộ 72 test cases + 31 unittest; demo Tab 1, 4, 5.",
             "25%",
         ],
     ]
@@ -1423,12 +1434,12 @@ def build_report() -> None:
             "Mục đích sử dụng",
             "• Tra cứu, rà soát thuật ngữ lý thuyết Automata và cấu trúc cài đặt thuật toán (Định lý Kleene & GNFA State Elimination, phân hoạch Unicode động `Σ(U)`, Moore & Hopcroft Min-DFA, Myhill–Nerode, Reps 1998 O(n) & Table-Driven Lexer Codegen).\n"
             "• Gợi ý kiểm tra các trường hợp biên dễ sót (tính đối hợp `~(~A)=A` trên ASCII `0x00..0x7F`, giới hạn nhân bản AST lồng nhau `MAX_AST_NODES=4096`, `STRING_LIT` loại trừ `\\r` trên CRLF, Ma trận giao nhau `L(Rᵢ)∩L(Rⱼ)`).\n"
-            "• Hỗ trợ xây dựng phần hiển thị đồ thị SVG trên giao diện Web 5 tab, bộ 72 test cases JSON + 22 unittest và định dạng bố cục báo cáo/slide.",
+            "• Hỗ trợ xây dựng phần hiển thị đồ thị SVG trên giao diện Web 5 tab, bộ 72 test cases JSON + 31 unittest và định dạng bố cục báo cáo/slide.",
         ],
         [
             "Phạm vi kiểm chứng & Trách nhiệm của nhóm",
             "• Các thành viên trong nhóm đã đọc hiểu, kiểm tra từng hàm trong `lexer_engine/`, đối chiếu kết quả thủ công với các ví dụ trong bài giảng Chương 3.1 "
-            "(Slide 21–22, Slide 38 và Slide 46–57), chạy toàn bộ bộ kiểm thử tự động (72/72 JSON PASS + 22/22 Unittest OK), đối chứng bộ quét độc lập và kiểm tra định dạng `.jff` trên JFLAP.\n"
+            "(Slide 21–22, Slide 38 và Slide 46–57), chạy toàn bộ bộ kiểm thử tự động (72/72 JSON PASS + 31/31 Unittest OK), đối chứng bộ quét độc lập và kiểm tra định dạng `.jff` trên JFLAP.\n"
             "• Nhóm chịu trách nhiệm về tính chính xác của mã nguồn, số liệu thực nghiệm và nội dung trình bày trong buổi bảo vệ.",
         ],
     ]

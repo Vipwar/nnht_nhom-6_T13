@@ -1011,6 +1011,95 @@ class TestAutomataLexicalAnalyzer(unittest.TestCase):
         self.assertEqual(inspect_single_regex("(a|ba)(a|b)*ba", "SLIDE46")["explicit_infix"], "(a|b·a)·(a|b)*·b·a")
         self.assertEqual(parse_regex("true|false").to_explicit_infix(), "t·r·u·e|f·a·l·s·e")
 
+    def test_gnfa_exponential_blowup_is_guarded(self) -> None:
+        # (a|b)*a(a|b){k}: Min-DFA 2^(k+1) trạng thái, RE sinh bởi GNFA phình theo hàm mũ.
+        # Trước đây k=4 sập vì RegexSyntaxError giả ("vị trí 1955"), k=5 treo hơn 100 giây.
+        for k in (4, 5, 8):
+            t0 = time.perf_counter()
+            info = inspect_single_regex(f"(a|b)*a(a|b){{{k}}}", "BLOWUP")
+            self.assertLess(time.perf_counter() - t0, 15.0)
+            self.assertTrue(info["gnfa"]["skipped"])
+            self.assertIsNone(info["gnfa"]["kleene_equivalent"])
+        small = inspect_single_regex("(a|b)*a(a|b){3}", "SMALL")["gnfa"]
+        self.assertFalse(small["skipped"])
+        self.assertTrue(small["kleene_equivalent"])
+
+    def test_error_recovery_is_driven_by_spec_not_hardcoded_chars(self) -> None:
+        # Đặc tả KHÔNG có bình luận khối: '/*x' phải quét đúng Maximal Munch, không báo "bình luận chưa đóng".
+        slash = LexicalAnalyzer.compile(
+            [TokenSpec("T_SLASH", "/", priority=1), TokenSpec("T_GLOB", r"/\*[0-9]+", priority=2), TokenSpec("ID", "[a-z]+")]
+        )
+        res = slash.scan("/*x", record_traces=False)
+        self.assertEqual([(t.token_type, t.lexeme) for t in res.visible_tokens], [("T_SLASH", "/"), ("ID", "x")])
+        self.assertEqual(len(res.errors), 1)
+        self.assertNotIn("Bình luận", res.errors[0].message)
+
+        # '"' là token thường (không phải chuỗi): smart_sync không được nuốt cả dòng.
+        dq = LexicalAnalyzer.compile([TokenSpec("DQUOTE", '""'), TokenSpec("ID", "[a-z]+"), TokenSpec("NL", r"\n", skip=True)])
+        res = dq.scan('"x\ny', record_traces=False, error_recovery="smart_sync")
+        self.assertEqual([(t.token_type, t.lexeme) for t in res.visible_tokens], [("ID", "x"), ("ID", "y")])
+        self.assertNotIn("Chuỗi", res.errors[0].message)
+
+        # MiniLang có BLOCK_COMMENT (nhóm comment) nên '/*' tới EOF vẫn là 1 lỗi bình luận chưa đóng.
+        mini = LexicalAnalyzer.from_preset("minilang")
+        res = mini.scan("let a = 1; /* abc", record_traces=False, error_recovery="smart_sync")
+        self.assertEqual(len(res.errors), 1)
+        self.assertIn("Bình luận chưa được đóng", res.errors[0].message)
+
+    def test_jflap_round_trip_keeps_unicode_alphabet_and_literal_symbols(self) -> None:
+        from lexer_engine.jflap_export import export_dfa_to_jflap, import_jflap_to_dfa
+
+        cases = {"[^€]": ["€", "a", "é"], "Σ": ["Σ", "a"], "␣": ["␣", " "], "ε": ["ε", "a"]}
+        for pattern, probes in cases.items():
+            nfa, _ = build_token_nfa(pattern, "T")
+            dfa = minimize_dfa(nfa_to_dfa(nfa, record_steps=False)[0]).minimized_dfa
+            for expand in (True, False):
+                back = import_jflap_to_dfa(export_dfa_to_jflap(dfa, expand_char_classes=expand))
+                for w in probes:
+                    self.assertEqual(back.simulate(w)[0], dfa.simulate(w)[0], f"{pattern!r} expand={expand} w={w!r}")
+
+        nondet = (
+            "<structure><type>fa</type><automaton>"
+            '<state id="0"><initial/></state><state id="1"><final/></state><state id="2"><final/></state>'
+            "<transition><from>0</from><to>1</to><read>a</read></transition>"
+            "<transition><from>0</from><to>2</to><read>a</read></transition>"
+            "</automaton></structure>"
+        )
+        with self.assertRaises(ValueError):
+            import_jflap_to_dfa(nondet)
+
+    def test_hopcroft_scales_like_n_log_n(self) -> None:
+        # DFA ngẫu nhiên 3000 trạng thái × 30 lớp: bản Hopcroft cũ (duyệt mọi khối mỗi splitter,
+        # deque.remove) mất ~40 s; bản dùng block_of + set W chạy dưới 1 s.
+        from lexer_engine.dfa_minimizer import minimize_dfa_hopcroft
+        from lexer_engine.models import DFA, AcceptInfo
+
+        rng = random.Random(7)
+        n, p = 3000, 30
+        trans = {q: {c: rng.randrange(n) for c in range(p)} for q in range(n)}
+        acc = {q: AcceptInfo(token_name="A", priority=0) for q in rng.sample(range(n), n // 3)}
+        dfa = DFA(
+            states=set(range(n)), start_state=0, accept_states=acc,
+            char_classes=[frozenset(chr(97 + c)) for c in range(p)], transitions=trans,
+            unicode_chars=frozenset(), name="random",
+        )
+        t0 = time.perf_counter()
+        hop = minimize_dfa_hopcroft(dfa)
+        self.assertLess(time.perf_counter() - t0, 5.0)
+        self.assertEqual(hop.minimized_state_count, minimize_dfa(dfa).minimized_state_count)
+
+    def test_direct_dfa_state_limit_and_tie_break_wording(self) -> None:
+        # (a|b)*a(a|b){20}: ~65 nút AST nhưng cần 2^21 trạng thái -> phải dừng an toàn như subset construction.
+        with self.assertRaises(RuntimeError):
+            build_direct_dfa("(a|b)*a(a|b){20}")
+        with self.assertRaises(RuntimeError):
+            analyze_token_intersections([TokenSpec("X", "(a|b)*a(a|b){20}"), TokenSpec("Y", "b")])
+        # Trùng priority: thắng nhờ khai báo trước, không được in "ưu tiên 5 < 5".
+        res = analyze_token_intersections([TokenSpec("A", "if", priority=5), TokenSpec("B", "[a-z]+", priority=5)])
+        text = " ".join(o.description for o in res.overlaps)
+        self.assertNotIn("5 < 5", text)
+        self.assertIn("khai báo trước", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

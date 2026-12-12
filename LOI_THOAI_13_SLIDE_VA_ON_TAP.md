@@ -14,7 +14,7 @@
 | **Thành viên 1** | **Slide 1, 2, 3** | **2 phút 00 giây** | Mở đầu, bài toán Lexical Analysis và 4 mục tiêu đồ án, mô hình Đa-Token + Unicode động $\Sigma(U)$, bù kép $\sim(\sim A)=A$ và Ma trận giao nhau |
 | **Thành viên 2** | **Slide 4, 5, 6** | **2 phút 15 giây** | Kiến trúc tổng thể theo Định lý Kleene, đối chiếu Slide 38 `(a|b)*abb` + GNFA (`DFA -> RE`) và Slide 54 `(a|ba)(a|b)*ba#` (`followpos`) |
 | **Thành viên 3** | **Slide 7, 8, 9 + Demo** | **3 phút 00 giây** | Đồ thị Combined Min-DFA CalcLang (20 TT), Bộ quét $O(n)$ Reps (1998) + Sinh mã Lexer (`.py`), và Demo trực tiếp giao diện Web 5 tab |
-| **Thành viên 4** | **Slide 10, 11, 12, 13** | **2 phút 15 giây** | Bộ kiểm thử 72/72 PASS + 22 nhóm Unittest và đối chứng mã sinh, Benchmark 3 ngôn ngữ, Bổ đề Bơm (Chương 3.2), phân công và kết luận |
+| **Thành viên 4** | **Slide 10, 11, 12, 13** | **2 phút 15 giây** | Bộ kiểm thử 72/72 PASS + 31 nhóm Unittest và đối chứng mã sinh, Benchmark 3 ngôn ngữ, Bổ đề Bơm (Chương 3.2), phân công và kết luận |
 
 ---
 
@@ -23,7 +23,7 @@
 #### SLIDE 1 — Trang bìa: AUTOMATA-BASED LEXICAL ANALYZER (Thành viên 1 — 0:00 đến 0:30)
 > *"Em xin chào Cô và các bạn. Hôm nay Nhóm 6 xin trình bày báo cáo đồ án cuối kỳ môn Ngôn ngữ hình thức với đề tài **T13: Automata-based Lexical Analyzer — Xây dựng Bộ phân tích từ vựng tổng quát theo quy trình khép kín của Định lý Kleene**.*
 >
-> *Như tóm tắt ở khung bên phải slide, toàn bộ chương trình được cài đặt bằng thư viện chuẩn của Python, không sử dụng `import re`, phân hoạch bảng chữ cái Unicode động $\Sigma(U)$ giữ đúng tính chất bù kép $\sim(\sim A) = A$, cài đặt cả chiều xuôi và chiều ngược `GNFA (DFA -> RE)`, ma trận giao nhau tĩnh $L(R_i) \cap L(R_j)$, bộ sinh mã Lexer độc lập kiểu Flex và vượt qua 72/72 ca kiểm thử JSON cùng 22 nhóm Unittest."*
+> *Như tóm tắt ở khung bên phải slide, toàn bộ chương trình được cài đặt bằng thư viện chuẩn của Python, không sử dụng `import re`, phân hoạch bảng chữ cái Unicode động $\Sigma(U)$ giữ đúng tính chất bù kép $\sim(\sim A) = A$, cài đặt cả chiều xuôi và chiều ngược `GNFA (DFA -> RE)`, ma trận giao nhau tĩnh $L(R_i) \cap L(R_j)$, bộ sinh mã Lexer độc lập kiểu Flex và vượt qua 72/72 ca kiểm thử JSON cùng 31 nhóm Unittest."*
 
 ---
 
@@ -36,7 +36,7 @@
 > 1. *Không dùng `import re`, xây dựng đại số Boole trên $\Sigma(U)$ bao phủ 128 mã ASCII và giới hạn số nút AST `MAX_AST_NODES = 4096`.*
 > 2. *Cài đặt hai chiều **Định lý Kleene** kèm GNFA (`DFA -> RE`), kiểm tra **Myhill-Nerode** và **Ma trận giao nhau $L(R_i) \cap L(R_j)$**.*
 > 3. *Bộ quét tuyến tính $O(n)$ theo **Reps (1998)**, quy tắc `STRING_LIT` xử lý đúng dòng CRLF và sinh tệp **Lexer Python độc lập kiểu Flex**.*
-> 4. *Xây dựng **Giao diện Web 5 tab** phục vụ minh họa cùng bộ **72 test cases JSON** và **22 nhóm unittest**."*
+> 4. *Xây dựng **Giao diện Web 5 tab** phục vụ minh họa cùng bộ **72 test cases JSON** và **31 nhóm unittest**."*
 
 ---
 
@@ -105,9 +105,9 @@
 
 ---
 
-#### SLIDE 10 — `08 · KIỂM THỬ & BẤT BIẾN`: Kết quả Kiểm thử tự động (72/72 PASS · 22 Suites) và Đối chứng mã sinh (Thành viên 4 — 7:15 đến 7:50)
+#### SLIDE 10 — `08 · KIỂM THỬ & BẤT BIẾN`: Kết quả Kiểm thử tự động (72/72 PASS · 31 Suites) và Đối chứng mã sinh (Thành viên 4 — 7:15 đến 7:50)
 > *"Em xin tiếp tục ở Slide 10 về kết quả kiểm thử tự động:*
-> - *4 ô thống kê phía trên tóm tắt kết quả: **72/72 ca kiểm thử JSON đạt** (20 mẫu RE/Unicode/GNFA, 24 mẫu lỗi cú pháp và giới hạn AST, 28 ca quét CRLF và ký tự điều khiển ASCII), **22/22 nhóm Unittest đạt**, **4.519/4.519 cặp trạng thái** phân biệt theo Myhill-Nerode, và kết quả **đối chứng khớp 100%** giữa bộ phân tích gốc với tệp Standalone Lexer `.py`.*
+> - *4 ô thống kê phía trên tóm tắt kết quả: **72/72 ca kiểm thử JSON đạt** (20 mẫu RE/Unicode/GNFA, 24 mẫu lỗi cú pháp và giới hạn AST, 28 ca quét CRLF và ký tự điều khiển ASCII), **31/31 nhóm Unittest đạt**, **4.519/4.519 cặp trạng thái** phân biệt theo Myhill-Nerode, và kết quả **đối chứng khớp 100%** giữa bộ phân tích gốc với tệp Standalone Lexer `.py`.*
 > - *Bảng bên dưới liệt kê các tính chất được kiểm tra tự động gồm đối hợp $\sim(\sim A) = A$ trên 128 ASCII + $\Sigma(U)$, đối chiếu $L(R_0) \equiv L(R_{\text{sinh}})$, chặn nhân bản AST `(((a{64}){64}){64})` và đọc/ghi khứ hồi JFLAP `.jff`."*
 
 ---
@@ -123,14 +123,14 @@
 
 #### SLIDE 12 — `10 · ĐÁNH GIÁ & TỔ CHỨC NHÓM`: Giới hạn Lý thuyết (Bổ đề Bơm), Hướng phát triển và Phân công (Thành viên 4 — 8:25 đến 9:05)
 > *"Ở Slide 12, bên cạnh các vấn đề kỹ thuật đã giải quyết trong cài đặt, nhóm phân tích **giới hạn lý thuyết của DFA theo Bổ đề Bơm (Pumping Lemma — Chương 3.2)**:*
-> - *Bình luận nhiều dòng **lồng nhau tùy ý** `/* /* ... */ */` tương ứng với ngôn ngữ $L = \{a^n b^n \mid n \ge 1\}$. Theo Bổ đề Bơm, bộ nhớ hữu hạn trạng thái của DFA không đếm được độ sâu lồng nhau tùy ý nên cấu trúc này thuộc lớp **Ngôn ngữ phi ngữ cảnh (CFL — Chương 4)**.*
+> - *Bình luận nhiều dòng **lồng nhau tùy ý** `/* /* ... */ */` tạo thành ngôn ngữ ngoặc cân bằng $L_{nested}$ (đặt $a$ = `/*`, $b$ = `*/`; không chỉ $a^n b^n$ vì `/* /* */ /* */ */` cũng hợp lệ). Nếu $L_{nested}$ chính quy thì $L_{nested} \cap a^+b^+ = \{a^n b^n \mid n \ge 1\}$ cũng chính quy (đóng với phép giao), mâu thuẫn Bổ đề Bơm; nên cấu trúc này thuộc lớp **Ngôn ngữ phi ngữ cảnh (CFL — Chương 4)**.*
 > - *Hướng phát triển tiếp theo là kết hợp ngăn xếp trạng thái ngữ cảnh từ vựng và nối luồng Token của tệp Lexer độc lập (`.py`) sang bộ phân tích cú pháp CFG `LL(1)` / `LR(1)`.*
 > - *Khung bên phải là bảng phân công công việc của 4 thành viên cùng phần khai báo việc sử dụng công cụ AI hỗ trợ rà soát tài liệu và kiểm thử."*
 
 ---
 
 #### SLIDE 13 — `KẾT LUẬN ĐỒ ÁN T13`: Tổng kết và Hỏi đáp Q&A (Thành viên 4 — 9:05 đến 9:30)
-> *"Tổng kết ở Slide 13, đồ án T13 của Nhóm 6 tập trung vào 3 kết quả chính: (1) **Cài đặt quy trình hai chiều của Định lý Kleene** với 7 biểu diễn tương đương (không dùng `import re`); (2) **Đại số Boole trên $\Sigma(U)$ ($\sim(\sim A)=A$)**, giới hạn AST $\le 4096$, kiểm chứng Myhill-Nerode và **Ma trận giao nhau $L(R_i) \cap L(R_j)$**; (3) **72/72 test case JSON + 22 nhóm Unittest + Bộ sinh mã Lexer Python độc lập kiểu Flex**.*
+> *"Tổng kết ở Slide 13, đồ án T13 của Nhóm 6 tập trung vào 3 kết quả chính: (1) **Cài đặt quy trình hai chiều của Định lý Kleene** với 7 biểu diễn tương đương (không dùng `import re`); (2) **Đại số Boole trên $\Sigma(U)$ ($\sim(\sim A)=A$)**, giới hạn AST $\le 4096$, kiểm chứng Myhill-Nerode và **Ma trận giao nhau $L(R_i) \cap L(R_j)$**; (3) **72/72 test case JSON + 31 nhóm Unittest + Bộ sinh mã Lexer Python độc lập kiểu Flex**.*
 >
 > *Nhóm xin cảm ơn Cô Hồ Thị Thanh Tuyến và các bạn đã lắng nghe. Nhóm rất mong nhận được câu hỏi góp ý từ Cô và các bạn."*
 
@@ -173,7 +173,7 @@ Cả 3 được xác định bởi bộ 5 thành phần $M = (Q, \Sigma, \delta,
 ---
 
 ### Thẻ 5 — Định lý 2: Khử chuyển tiếp $\varepsilon$ ($\varepsilon\text{-NFA} \to \text{NFA}$, Slide 21–22)
-- Công thức: $\delta'(q, a) = \varepsilon\text{-closure}(\text{move}(\varepsilon\text{-closure}(q), a))$ và $F' = \{q \in Q \mid \varepsilon\text{-closure}(q) \cap F \neq \emptyset\}$.
+- Công thức cài trong code: $\delta'(q, a) = \text{move}(\varepsilon\text{-closure}(q), a)$ và $F' = \{q \in Q \mid \varepsilon\text{-closure}(q) \cap F \neq \emptyset\}$ (đóng $\varepsilon$ **trước** khi đọc). Slide 22 dùng $\delta' = \hat\delta$ (đóng $\varepsilon$ **sau** khi đọc) và $F' = F \cup \{q_0\}$ nếu $\varepsilon\text{-closure}(q_0) \cap F \neq \emptyset$. Hai cách nhận cùng ngôn ngữ: phần đóng $\varepsilon$ sau bước đọc được dồn sang đầu bước kế tiếp. Biến thể của code chỉ giữ trạng thái đạt được qua cung ký tự nên $(a|b)^*abb$ còn 6 trạng thái thay vì 11.
 - Trên `(a|b)*abb`, số trạng thái giảm từ **11 xuống 6 trạng thái**.
 
 ---
@@ -223,7 +223,7 @@ Cả 3 được xác định bởi bộ 5 thành phần $M = (Q, \Sigma, \delta,
 
 ### Thẻ 13 — Bình luận `/* ... */` và Bổ đề Bơm cho bình luận lồng nhau
 - Viết `/\*([^*]|\*+[^*/])*\*+/` thay vì `/\*.*\*/` để Maximal Munch dừng đúng ở dấu `*/` đầu tiên.
-- Bình luận lồng nhau tùy ý `/* /* ... */ */` tương ứng $L = \{a^n b^n \mid n \ge 1\}$: theo Bổ đề Bơm Chương 3.2, với $w = a^p b^p$, chuỗi bơm $xy^2z = a^{p+k}b^p \notin L$ nên thuộc lớp CFL (Chương 4).
+- Bình luận lồng nhau tùy ý `/* /* ... */ */` là ngôn ngữ ngoặc cân bằng $L_{nested}$ (không phải $\{a^n b^n\}$, vì $aababb$ cũng hợp lệ). Giả sử $L_{nested}$ chính quy ⇒ $L_{nested} \cap a^+b^+ = \{a^n b^n \mid n \ge 1\}$ chính quy; theo Bổ đề Bơm Chương 3.2, với $w = a^p b^p$, chuỗi bơm $xy^2z = a^{p+k}b^p$ không thuộc ngôn ngữ — mâu thuẫn, nên thuộc lớp CFL (Chương 4).
 
 ---
 
@@ -241,7 +241,7 @@ Cả 3 được xác định bởi bộ 5 thành phần $M = (Q, \Sigma, \delta,
 ---
 
 ### Thẻ 16 — Giới hạn kích thước cây cú pháp AST (`MAX_AST_NODES = 4096`)
-- Biểu thức định lượng lồng nhau `(((a{64}){64}){64})` có thể nhân bản cây cú pháp lên $64^3 \approx 528.483$ nút dù mỗi bậc đơn lẻ không vượt 64.
+- Biểu thức định lượng lồng nhau `(((a{64}){64}){64})` có thể nhân bản cây cú pháp lên $2 \cdot 64^3 - 1 = 524.287$ nút dù mỗi bậc đơn lẻ không vượt 64.
 - `regex_parser.py` ước lượng kích thước cây con trong $O(1)$ trước khi nhân bản và dừng ngay khi vượt `MAX_AST_NODES = 4096`.
 
 ---
@@ -257,4 +257,4 @@ Cả 3 được xác định bởi bộ 5 thành phần $M = (Q, \Sigma, \delta,
 - **MiniLang (39 quy tắc)**: $\varepsilon$-NFA = **170** $\to$ Khử $\varepsilon$ = **96** $\to$ Subset = **86** $\to$ Direct = **79** $\to$ Moore/Hopcroft Min-DFA = **78** TT (**44** lớp $\Sigma$, **3.003/3.003** cặp Myhill-Nerode, **9/741** cặp giao nhau).
 - **CalcLang (12 quy tắc)**: **57** $\to$ **26** $\to$ **24** $\to$ **20** $\to$ **20** TT (**19** lớp $\Sigma$, **190/190** cặp, **2/66** cặp giao).
 - **MiniSQL (14 quy tắc)**: **128** $\to$ **67** $\to$ **64** $\to$ **52** $\to$ **52** TT (**44** lớp $\Sigma$, **1.326/1.326** cặp, **5/91** cặp giao).
-- **Kiểm thử**: **72/72** test cases JSON + **22/22** nhóm unittest đạt, **0** `import re`, Báo cáo PDF **13 trang**.
+- **Kiểm thử**: **72/72** test cases JSON + **31/31** nhóm unittest đạt, **0** `import re`, Báo cáo PDF **13 trang**.

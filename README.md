@@ -116,8 +116,6 @@ python3 cli.py export-jff --pattern "(a|b)*abb" --stage min_dfa -o data/jflap_ex
 ```
 nnht_nhom-6_T13/
 |-- README.md                          # Hướng dẫn cài đặt và sử dụng chương trình
-|-- HUONG_DAN_BAO_VE.md                # Kịch bản trình bày demo và 38 câu hỏi ôn tập phản biện
-|-- LOI_THOAI_13_SLIDE_VA_ON_TAP.md    # Lời thoại theo từng slide và tóm tắt kiến thức Chương 1-3
 |-- app.py                             # Máy chủ Web và REST API (thư viện chuẩn http.server)
 |-- cli.py                             # Giao diện dòng lệnh CLI (9 lệnh)
 |-- .devcontainer/devcontainer.json    # Cấu hình môi trường GitHub Codespaces
@@ -147,12 +145,8 @@ nnht_nhom-6_T13/
 |-- tests/
 |   |-- test_cases.json                # 72 test case JSON có cấu trúc
 |   +-- test_suite.py                  # 31 nhóm unittest tự động
-|-- scripts/                           # Script tạo hình minh họa, báo cáo DOCX/PDF và slide PPTX
-|   |-- generate_figures.py
-|   |-- generate_report.py
-|   +-- generate_slides.py
-+-- deliverables/                      # Tài liệu nộp cuối kỳ (Báo cáo DOCX, PDF và Slide PPTX)
-    |-- Bao_Cao_Do_An_T13_Automata_Lexical_Analyzer.docx
-    |-- Bao_Cao_Do_An_T13_Automata_Lexical_Analyzer.pdf
-    +-- Slide_Thuyet_Trinh_T13_Automata_Lexical_Analyzer.pptx
+|-- scripts/
+|   +-- generate_figures.py            # Vẽ hình minh họa (matplotlib), không cần khi chạy ứng dụng
++-- docs/
+    +-- figures/                       # Sơ đồ kiến trúc, đồ thị automata và ảnh giao diện
 ```

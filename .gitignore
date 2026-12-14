@@ -21,5 +21,3 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Temporary QA previews
-deliverables/_qa_*.pdf

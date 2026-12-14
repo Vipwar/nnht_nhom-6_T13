@@ -2,7 +2,7 @@
 Generate high-DPI (300 DPI) publication-grade figures directly from the live
 T13 Automata-based Lexical Analyzer engine (Graphviz + Matplotlib + real UI screenshots).
 
-Outputs into `deliverables/figures/`:
+Outputs into `docs/figures/`:
   1. fig1_architecture_pipeline.png   — System & Formal Automata Pipeline diagram
   2. fig2_slide38_pipeline.png        — Exact Thompson ε-NFA -> Subset DFA -> Min-DFA for (a|b)*abb
   3. fig3_calclang_combined_dfa.png   — Full Minimized Combined Multi-token DFA for CalcLang (20 states)
@@ -33,7 +33,7 @@ from lexer_engine.direct_dfa import build_direct_dfa  # noqa: E402
 from lexer_engine.subset_construction import nfa_to_dfa  # noqa: E402
 from lexer_engine.thompson import build_token_nfa  # noqa: E402
 
-FIG_DIR = PROJECT_ROOT / "deliverables" / "figures"
+FIG_DIR = PROJECT_ROOT / "docs" / "figures"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams["font.family"] = "sans-serif"

@@ -118,8 +118,6 @@ nnht_nhom-6_T13/
 |-- README.md                          # Hướng dẫn cài đặt và sử dụng chương trình
 |-- app.py                             # Máy chủ Web và REST API (thư viện chuẩn http.server)
 |-- cli.py                             # Giao diện dòng lệnh CLI (9 lệnh)
-|-- .devcontainer/devcontainer.json    # Cấu hình môi trường GitHub Codespaces
-|-- render.yaml                        # Cấu hình triển khai trên Render
 |-- lexer_engine/                      # Lõi thuật toán tự cài đặt (không dùng import re)
 |   |-- __init__.py                    # Lớp điều phối LexicalAnalyzer
 |   |-- models.py                      # Bảng chữ cái 128 ASCII, NON_ASCII (U+FDD0), Σ(U), NFA, DFA
@@ -147,6 +145,9 @@ nnht_nhom-6_T13/
 |   +-- test_suite.py                  # 31 nhóm unittest tự động
 |-- scripts/
 |   +-- generate_figures.py            # Vẽ hình minh họa (matplotlib), không cần khi chạy ứng dụng
-+-- docs/
-    +-- figures/                       # Sơ đồ kiến trúc, đồ thị automata và ảnh giao diện
+|-- docs/
+|   +-- figures/                       # Sơ đồ kiến trúc, đồ thị automata và ảnh giao diện
++-- report/                            # Báo cáo cuối kỳ hoàn chỉnh (DOCX và PDF)
+    |-- BaoCao_CuoiKy_NNHT_Nhom6_T13.docx
+    +-- BaoCao_CuoiKy_NNHT_Nhom6_T13.pdf
 ```

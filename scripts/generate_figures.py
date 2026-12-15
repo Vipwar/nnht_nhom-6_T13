@@ -1,13 +1,16 @@
 """
-Generate high-DPI (300 DPI) publication-grade figures directly from the live
-T13 Automata-based Lexical Analyzer engine (Graphviz + Matplotlib + real UI screenshots).
+Vẽ các hình minh họa cho báo cáo T13 trực tiếp từ lõi lexer_engine.
 
-Outputs into `docs/figures/`:
-  1. fig1_architecture_pipeline.png   — System & Formal Automata Pipeline diagram
-  2. fig2_slide38_pipeline.png        — Exact Thompson ε-NFA -> Subset DFA -> Min-DFA for (a|b)*abb
-  3. fig3_calclang_combined_dfa.png   — Full Minimized Combined Multi-token DFA for CalcLang (20 states)
-  4. fig4_benchmark_comparison.png    — State Reduction & Compile/Scan Performance charts
-  5. fig5_direct_tree_followpos.png   — Direct RE -> DFA Annotated Syntax Tree for (a|ba)(a|b)*ba
+Kiểu hình đơn giản, đen trắng, font serif như hình trong sách giáo khoa:
+đồ thị automata vẽ bằng Graphviz (`dot`), biểu đồ số liệu vẽ bằng Matplotlib.
+Hình không ghi tiêu đề bên trong; tiêu đề nằm ở chú thích hình trong báo cáo.
+
+Kết quả ghi vào `docs/figures/`:
+  fig1_architecture_pipeline.png   Sơ đồ khối kiến trúc chương trình
+  fig2_slide38_pipeline.png        ε-NFA Thompson, Subset DFA, Min-DFA của (a|b)*abb
+  fig3_calclang_combined_dfa.png   Min-DFA đa token của CalcLang (20 trạng thái)
+  fig4_benchmark_comparison.png    Số trạng thái và thời gian biên dịch, quét trên 3 ngôn ngữ
+  fig5_direct_dfa_slide46.png      Direct DFA của (a|ba)(a|b)*ba#
 """
 
 from __future__ import annotations
@@ -21,372 +24,272 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from lexer_engine import PRESETS, LexicalAnalyzer, inspect_single_regex  # noqa: E402
+from lexer_engine import PRESETS, LexicalAnalyzer  # noqa: E402
 from lexer_engine.dfa_minimizer import minimize_dfa  # noqa: E402
-from lexer_engine.direct_dfa import build_direct_dfa  # noqa: E402
+from lexer_engine.direct_dfa import build_combined_direct_dfa, build_direct_dfa  # noqa: E402
 from lexer_engine.subset_construction import nfa_to_dfa  # noqa: E402
 from lexer_engine.thompson import build_token_nfa  # noqa: E402
 
 FIG_DIR = PROJECT_ROOT / "docs" / "figures"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-plt.rcParams["font.family"] = "sans-serif"
-plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Segoe UI", "Arial"]
+SERIF = ["Times New Roman", "Liberation Serif", "DejaVu Serif"]
+plt.rcParams["font.family"] = "serif"
+plt.rcParams["font.serif"] = SERIF
+plt.rcParams["mathtext.fontset"] = "stix"
 plt.rcParams["axes.unicode_minus"] = False
 
 DOT_BIN = shutil.which("dot") or shutil.which("dot.bat")
+def _pick_dot_font() -> str:
+    """Times New Roman nếu máy có (Windows), không thì Liberation Serif (Linux)."""
+    try:
+        out = subprocess.run(["fc-list", ":family"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "Times New Roman"
+    for fam in ("Times New Roman", "Liberation Serif", "DejaVu Serif"):
+        if fam in out:
+            return fam
+    return "Times New Roman"
+
+
+DOT_FONT = _pick_dot_font()
+
+GRAPH_HEAD = [
+    "  rankdir=LR; bgcolor=white; pad=0.15;",
+    f'  node [fontname="{DOT_FONT}", fontsize=12, shape=circle, color=black, penwidth=1.0, width=0.45, fixedsize=false];',
+    f'  edge [fontname="{DOT_FONT}", fontsize=11, color=black, arrowsize=0.7, penwidth=0.9];',
+    '  __start [shape=plaintext, label="start", fontsize=11];',
+]
 
 
 def _dot_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _render_dot(dot_src: str, out_png: Path, dpi: int = 240) -> bool:
+def _render_dot(dot_src: str, out_png: Path, dpi: int = 250) -> bool:
     if not DOT_BIN:
         if out_png.exists():
-            print(f"  [INFO] Graphviz `dot` not in PATH; keeping existing {out_png.name}")
+            print(f"  [INFO] Không tìm thấy Graphviz `dot`; giữ nguyên {out_png.name}")
             return False
-        raise RuntimeError("Graphviz `dot` binary not found in PATH.")
+        raise RuntimeError("Không tìm thấy Graphviz `dot` trong PATH.")
     dot_file = out_png.with_suffix(".dot")
     dot_file.write_text(dot_src, encoding="utf-8")
-    subprocess.run(
-        [DOT_BIN, "-Tpng", f"-Gdpi={dpi}", str(dot_file), "-o", str(out_png)],
-        check=True,
-    )
+    subprocess.run([DOT_BIN, "-Tpng", f"-Gdpi={dpi}", str(dot_file), "-o", str(out_png)], check=True)
     dot_file.unlink(missing_ok=True)
     return True
 
 
+def _automaton_dot(name: str, states, start, accepts, edges, prefix: str, labels=None) -> str:
+    """edges: iterable (src, dst, label). labels: dict state -> nhãn hiển thị."""
+    labels = labels or {}
+    lines = [f"digraph {name} {{", *GRAPH_HEAD, f"  __start -> {prefix}{start};"]
+    for q in sorted(states):
+        lbl = _dot_escape(labels.get(q, f"{prefix}{q}")).replace("\x00", "\\n")
+        shape = "doublecircle" if q in accepts else "circle"
+        lines.append(f'  {prefix}{q} [shape={shape}, label="{lbl}"];')
+    for src, dst, lbl in edges:
+        lines.append(f'  {prefix}{src} -> {prefix}{dst} [label=" {_dot_escape(lbl)} "];')
+    lines.append("}")
+    return "\n".join(lines)
+
+
 def fig1_architecture_pipeline() -> None:
-    """Visual architecture diagram of the Automata-based Lexical Analyzer."""
-    fig, ax = plt.subplots(figsize=(11.5, 4.8), dpi=300)
-    ax.set_xlim(0, 11.5)
-    ax.set_ylim(0, 4.8)
+    """Sơ đồ khối kiến trúc: nhánh chính, nhánh đối chứng, tầng kiểm chứng và tầng thực thi."""
+    from matplotlib.patches import FancyArrowPatch, Rectangle
+
+    fig, ax = plt.subplots(figsize=(10.0, 4.0), dpi=250)
+    ax.set_xlim(0, 13.4)
+    ax.set_ylim(-0.45, 3.5)
     ax.axis("off")
+    H = 0.66
+    boxes = {
+        # tên: (x tâm, y tâm, rộng, nhãn)
+        "spec": (1.0, 3.1, 1.75, "Đặc tả token\n($T_i$, $R_i$, ưu tiên)"),
+        "ast": (3.2, 3.1, 1.85, "Bộ phân tích RE\n(AST, Σ(U))"),
+        "enfa": (5.4, 3.1, 1.6, "ε-NFA\n(Thompson)"),
+        "nfa": (7.5, 3.1, 1.4, "NFA\n(khử ε)"),
+        "dfa": (9.5, 3.1, 1.4, "DFA\n(tập con)"),
+        "min": (11.9, 3.1, 2.1, "Min-DFA\n(Moore, Hopcroft)"),
+        "direct": (3.2, 1.85, 1.85, "Direct DFA\n(followpos)"),
+        "verify": (6.25, 1.85, 3.2, "Kiểm chứng: automata tích,\nMyhill–Nerode, $L(R_i) \\cap L(R_j)$"),
+        "gnfa": (9.3, 1.85, 2.3, "DFA → RE\n(khử trạng thái GNFA)"),
+        "jff": (11.05, 1.85, 0.85, "JFLAP\n(.jff)"),
+        "gen": (12.6, 1.85, 1.45, "Sinh mã lexer\nPython"),
+        "scan": (9.6, 0.65, 2.6, "Bộ quét Maximal Munch\nO(n) (Reps)"),
+    }
+    for x, y, w, label in boxes.values():
+        ax.add_patch(Rectangle((x - w / 2, y - H / 2), w, H, fill=False, ec="black", lw=0.9))
+        ax.text(x, y, label, ha="center", va="center", fontsize=9.8)
 
-    # Background card
-    ax.add_patch(
-        patches.FancyBboxPatch(
-            (0.15, 0.15), 11.2, 4.5,
-            boxstyle="round,pad=0.1,rounding_size=0.18",
-            facecolor="#F8FAFC", edgecolor="#CBD5E1", linewidth=1.2,
-        )
-    )
-    ax.text(
-        5.75, 4.35,
-        "KIẾN TRÚC TỔNG THỂ BỘ PHÂN TÍCH TỪ VỰNG DỰA TRÊN AUTOMATA (ĐỀ TÀI T13)",
-        ha="center", va="center", fontsize=11.0, fontweight="bold", color="#0F172A",
-    )
+    def arrow(p, q, dashed=False):
+        ax.add_patch(FancyArrowPatch(p, q, arrowstyle="-|>", mutation_scale=10, color="black", lw=0.9,
+                                     linestyle="--" if dashed else "-", shrinkA=0, shrinkB=0))
 
-    # Top main compile pipeline (5 boxes)
-    stages = [
-        (0.45, 2.55, 1.85, 1.35, "#EFF6FF", "#2563EB", "1. Đặc tả Token", "Tập RE: R₁..Rₖ + Priority\nMa trận giao L(Rᵢ)∩L(Rⱼ)\n& Cảnh báo che khuất"),
-        (2.65, 2.55, 1.85, 1.35, "#EEF2FF", "#4F46E5", "2. Regex Parser", "Đệ quy (0 import re, ≤4096 nút)\nΣ(U) Unicode động & ASCII\n0x00..0x7F (~(~A) = A)"),
-        (4.85, 2.55, 1.85, 1.35, "#F0FDF4", "#16A34A", "3. Thompson & Khử ε", "Combined ε-NFA (ĐL 3)\n→ NFA không ε (ĐL 2)\nGắn nhãn đích Fᵢ"),
-        (7.05, 2.55, 1.95, 1.35, "#FFFBEB", "#D97706", "4. Subset DFA", "Định lý 1: ε-closure & Move\nPhân hoạch lớp tương đương\nGiải xung đột ưu tiên"),
-        (9.35, 2.55, 1.80, 1.35, "#ECFDF5", "#059669", "5. Min-DFA", "Moore Π₀..Πₙ & Hopcroft\nO(|Σ|·|Q|log|Q|)\nBảo toàn phân loại token"),
-    ]
+    def right(n):
+        x, y, w, _ = boxes[n]; return (x + w / 2, y)
 
-    for x, y, w, h, fc, ec, title, desc in stages:
-        ax.add_patch(
-            patches.FancyBboxPatch(
-                (x, y), w, h,
-                boxstyle="round,pad=0.06,rounding_size=0.12",
-                facecolor=fc, edgecolor=ec, linewidth=1.8,
-            )
-        )
-        ax.text(x + w / 2, y + h - 0.28, title, ha="center", va="center", fontsize=9.0, fontweight="bold", color=ec)
-        ax.text(x + w / 2, y + 0.50, desc, ha="center", va="center", fontsize=7.35, color="#1E293B", linespacing=1.35)
+    def left(n):
+        x, y, w, _ = boxes[n]; return (x - w / 2, y)
 
-    # Arrows between top boxes
-    for i in range(len(stages) - 1):
-        x1 = stages[i][0] + stages[i][2] + 0.06
-        x2 = stages[i + 1][0] - 0.06
-        ym = 2.55 + 1.35 / 2
-        ax.annotate("", xy=(x2, ym), xytext=(x1, ym), arrowprops=dict(arrowstyle="-|>", color="#334155", lw=1.8))
+    def top(n, dx=0.0):
+        x, y, _, _ = boxes[n]; return (x + dx, y + H / 2)
 
-    # Bottom row: Direct RE->DFA + GNFA, Formal Verifier, and O(n) Scanner + Codegen
-    bottom_boxes = [
-        (0.45, 0.48, 2.95, 1.32, "#F5F3FF", "#7C3AED", "Direct RE→DFA & GNFA", "Cây cú pháp r·# (followpos) + JFLAP\n& Khử trạng thái GNFA (DFA → RE)"),
-        (3.75, 0.48, 3.15, 1.32, "#ECFDF5", "#047857", "Kiểm chứng tương đương", "Product Automaton (R₀ ≡ R_sinh)\nMyhill-Nerode + Chứng nhân L(Rᵢ)∩L(Rⱼ)"),
-        (7.25, 0.48, 3.90, 1.32, "#FEF2F2", "#DC2626", "6. Bộ quét O(n) & Sinh mã Lexer", "Maximal Munch + Reps Memoization chống O(n²)\nPanic/Smart-Sync + Xuất Lexer độc lập (.py)"),
-    ]
-    for x, y, w, h, fc, ec, title, desc in bottom_boxes:
-        ax.add_patch(
-            patches.FancyBboxPatch(
-                (x, y), w, h,
-                boxstyle="round,pad=0.06,rounding_size=0.12",
-                facecolor=fc, edgecolor=ec, linewidth=1.8,
-            )
-        )
-        ax.text(x + w / 2, y + h - 0.28, title, ha="center", va="center", fontsize=8.9, fontweight="bold", color=ec)
-        ax.text(x + w / 2, y + 0.46, desc, ha="center", va="center", fontsize=7.35, color="#1E293B", linespacing=1.35)
+    def bottom(n, dx=0.0):
+        x, y, _, _ = boxes[n]; return (x + dx, y - H / 2)
 
-    # Connectors from top row to bottom row
-    ax.annotate("", xy=(2.1, 1.86), xytext=(3.55, 2.49), arrowprops=dict(arrowstyle="-|>", color="#7C3AED", lw=1.5, ls="--"))
-    ax.annotate("", xy=(5.1, 1.86), xytext=(7.8, 2.49), arrowprops=dict(arrowstyle="-|>", color="#047857", lw=1.5, ls="--"))
-    ax.annotate("", xy=(5.6, 1.86), xytext=(9.9, 2.49), arrowprops=dict(arrowstyle="-|>", color="#047857", lw=1.5, ls="--"))
-    ax.annotate("", xy=(9.6, 1.86), xytext=(10.25, 2.49), arrowprops=dict(arrowstyle="-|>", color="#DC2626", lw=2.0))
-
-    plt.tight_layout(pad=0.2)
-    plt.savefig(FIG_DIR / "fig1_architecture_pipeline.png", dpi=300, bbox_inches="tight")
+    chain = ["spec", "ast", "enfa", "nfa", "dfa", "min"]
+    for a_, b_ in zip(chain, chain[1:]):
+        arrow(right(a_), left(b_))
+    arrow(bottom("ast"), top("direct"))
+    arrow(right("direct"), left("verify"), dashed=True)
+    arrow(bottom("min", -0.95), top("verify", 1.0), dashed=True)
+    arrow(bottom("min", -0.6), top("gnfa", 0.5))
+    arrow(bottom("min", -0.3), top("jff"))
+    arrow(bottom("min", 0.5), top("gen"))
+    ax.plot([11.65, 11.65], [3.1 - H / 2, 0.65], color="black", lw=0.9)
+    arrow((11.65, 0.65), right("scan"))
+    ax.text(6.9, 0.65, "mã nguồn", ha="right", va="center", fontsize=10.5, style="italic")
+    arrow((7.0, 0.65), left("scan"))
+    arrow(bottom("scan"), (9.6, -0.05))
+    ax.text(9.6, -0.12, "dãy token, lỗi từ vựng", ha="center", va="top", fontsize=10.5, style="italic")
+    plt.savefig(FIG_DIR / "fig1_architecture_pipeline.png", dpi=250, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
 
 def fig2_slide38_pipeline() -> None:
-    """Render exact Thompson NFA -> Subset DFA -> Minimized DFA for (a|b)*abb via Graphviz + compose side-by-side."""
+    """ε-NFA Thompson, Subset DFA và Min-DFA của (a|b)*abb (ví dụ Slide 38 Chương 3.1)."""
     out_path = FIG_DIR / "fig2_slide38_pipeline.png"
     if not DOT_BIN and out_path.exists():
-        print("  [INFO] Graphviz `dot` not in PATH; keeping existing fig2_slide38_pipeline.png")
+        print("  [INFO] Không tìm thấy Graphviz `dot`; giữ nguyên fig2_slide38_pipeline.png")
         return
     nfa, _ = build_token_nfa("(a|b)*abb", "SLIDE38")
     sub_dfa, _ = nfa_to_dfa(nfa, record_steps=False)
     min_dfa = minimize_dfa(sub_dfa).minimized_dfa
 
-    def nfa_to_dot(n) -> str:
-        lines = [
-            'digraph NFA {',
-            '  rankdir=LR; bgcolor="white"; pad="0.2";',
-            '  node [fontname="DejaVu Sans", fontsize=11, shape=circle, style=filled, fillcolor="#FFFFFF", color="#334155", penwidth=1.6];',
-            '  edge [fontname="DejaVu Sans", fontsize=10, color="#475569"];',
-            '  __start [shape=none, label="start", fontcolor="#059669", fontsize=10, width=0.2];',
-            f'  __start -> q{n.start_state} [color="#059669", penwidth=2.0];',
-        ]
-        for q in sorted(n.states):
-            if q in n.accept_states:
-                lines.append(f'  q{q} [shape=doublecircle, fillcolor="#ECFDF5", color="#059669", penwidth=2.0];')
-            elif q == n.start_state:
-                lines.append(f'  q{q} [fillcolor="#EFF6FF", color="#2563EB", penwidth=2.0];')
-        for src, edges in n.transitions.items():
-            for chars, dst, lbl in edges:
-                if chars is None:
-                    lines.append(f'  q{src} -> q{dst} [label="ε", style=dashed, color="#2563EB", fontcolor="#1D4ED8"];')
-                else:
-                    lines.append(f'  q{src} -> q{dst} [label="{_dot_escape(lbl)}", penwidth=1.6];')
-        lines.append('}')
-        return "\n".join(lines)
-
-    def dfa_to_dot(d, show_subset: bool = True) -> str:
-        lines = [
-            'digraph DFA {',
-            '  rankdir=LR; bgcolor="white"; pad="0.2";',
-            '  node [fontname="DejaVu Sans", fontsize=11, shape=circle, style=filled, fillcolor="#FFFFFF", color="#334155", penwidth=1.6];',
-            '  edge [fontname="DejaVu Sans", fontsize=10, color="#334155"];',
-            '  __start [shape=none, label="start", fontcolor="#059669", fontsize=10, width=0.2];',
-            f'  __start -> D{d.start_state} [color="#059669", penwidth=2.0];',
-        ]
-        for q in sorted(d.states):
-            if q in d.accept_states:
-                lines.append(f'  D{q} [shape=doublecircle, fillcolor="#ECFDF5", color="#059669", penwidth=2.0];')
-            elif q == d.start_state:
-                lines.append(f'  D{q} [fillcolor="#EFF6FF", color="#2563EB", penwidth=2.0];')
-        for src, dst, _, lbl in d.compressed_edges():
-            lines.append(f'  D{src} -> D{dst} [label="{_dot_escape(lbl)}", penwidth=1.6];')
-        lines.append('}')
-        return "\n".join(lines)
-
-    p_nfa = FIG_DIR / "_tmp_nfa.png"
-    p_sub = FIG_DIR / "_tmp_sub.png"
-    p_min = FIG_DIR / "_tmp_min.png"
-    _render_dot(nfa_to_dot(nfa), p_nfa, dpi=240)
-    _render_dot(dfa_to_dot(sub_dfa), p_sub, dpi=240)
-    _render_dot(dfa_to_dot(min_dfa), p_min, dpi=240)
+    nfa_edges = []
+    for src, edges in nfa.transitions.items():
+        for chars, dst, lbl in edges:
+            nfa_edges.append((src, dst, "ε" if chars is None else lbl))
+    p_nfa, p_sub, p_min = (FIG_DIR / "_tmp_nfa.png", FIG_DIR / "_tmp_sub.png", FIG_DIR / "_tmp_min.png")
+    _render_dot(_automaton_dot("NFA", nfa.states, nfa.start_state, nfa.accept_states, nfa_edges, "",
+                               {q: str(q) for q in nfa.states}).replace("  __start -> ", "  __start -> ", 1), p_nfa)
+    for d, p in ((sub_dfa, p_sub), (min_dfa, p_min)):
+        names = {q: chr(ord("A") + i) for i, q in enumerate(sorted(d.states))}
+        e = [(s_, t_, l_) for s_, t_, _, l_ in d.compressed_edges()]
+        _render_dot(_automaton_dot("DFA", d.states, d.start_state, d.accept_states, e, "D", names), p)
 
     from PIL import Image
-    im_nfa = Image.open(p_nfa)
-    im_sub = Image.open(p_sub)
-    im_min = Image.open(p_min)
-
-    fig = plt.figure(figsize=(11.5, 6.2), dpi=280)
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0], hspace=0.25, wspace=0.14)
-
-    ax1 = fig.add_subplot(gs[0, :])
-    ax1.imshow(im_nfa)
-    ax1.axis("off")
-    ax1.set_title("(a) Thompson ε-NFA cho (a|b)*abb — 11 trạng thái (q0..q10), khớp Slide 38 Chương 3.1", fontsize=10.5, fontweight="bold", color="#1E3A8A", pad=6)
-
-    ax2 = fig.add_subplot(gs[1, 0])
-    ax2.imshow(im_sub)
-    ax2.axis("off")
-    ax2.set_title("(b) Subset Construction DFA — 5 trạng thái (D0..D4)", fontsize=10.2, fontweight="bold", color="#D97706", pad=6)
-
-    ax3 = fig.add_subplot(gs[1, 1])
-    ax3.imshow(im_min)
-    ax3.axis("off")
-    ax3.set_title("(c) Minimized DFA — 4 trạng thái (GNFA sinh R_sinh ≡ R_gốc)", fontsize=10.2, fontweight="bold", color="#059669", pad=6)
-
-    plt.savefig(out_path, dpi=280, bbox_inches="tight", facecolor="white")
+    ims = [Image.open(p) for p in (p_nfa, p_sub, p_min)]
+    fig = plt.figure(figsize=(11.0, 5.6), dpi=250)
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.0], hspace=0.18, wspace=0.08)
+    axes = [fig.add_subplot(gs[0, :]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])]
+    caps = ["(a) ε-NFA theo cấu trúc Thompson", "(b) DFA dựng bằng phương pháp tập con", "(c) DFA tối thiểu"]
+    for ax, im, cap in zip(axes, ims, caps):
+        ax.imshow(im)
+        ax.axis("off")
+        ax.set_title(cap, fontsize=11, y=-0.14)
+    plt.savefig(out_path, dpi=250, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     for p in (p_nfa, p_sub, p_min):
         p.unlink(missing_ok=True)
 
 
 def fig3_calclang_combined_dfa() -> None:
-    """Render the complete 20-state Minimized Combined DFA of CalcLang using Graphviz."""
+    """Min-DFA đa token của CalcLang, trạng thái kết thúc ghi tên token."""
     out_path = FIG_DIR / "fig3_calclang_combined_dfa.png"
     if not DOT_BIN and out_path.exists():
-        print("  [INFO] Graphviz `dot` not in PATH; keeping existing fig3_calclang_combined_dfa.png")
+        print("  [INFO] Không tìm thấy Graphviz `dot`; giữ nguyên fig3_calclang_combined_dfa.png")
         return
     lex = LexicalAnalyzer.from_preset("calclang")
     d = lex.minimized_dfa
-
-    cat_colors = {
-        "keyword": ("#F3E8FF", "#7C3AED"),
-        "identifier": ("#DBEAFE", "#1D4ED8"),
-        "literal": ("#D1FAE5", "#047857"),
-        "operator": ("#FFEDD5", "#C2410C"),
-        "delimiter": ("#F1F5F9", "#475569"),
-        "whitespace": ("#F3F4F6", "#6B7280"),
-    }
-
-    lines = [
-        'digraph CalcLangDFA {',
-        '  rankdir=LR; bgcolor="white"; pad="0.25"; nodesep="0.32"; ranksep="0.55";',
-        '  labelloc="t"; fontname="DejaVu Sans"; fontsize=13;',
-        '  label="Minimized Combined Multi-token DFA — Ngôn ngữ CalcLang (12 Token → 20 Trạng thái tối giản)";',
-        '  node [fontname="DejaVu Sans", fontsize=9.5, shape=circle, style=filled, fillcolor="#FFFFFF", color="#334155", penwidth=1.5];',
-        '  edge [fontname="DejaVu Sans Mono", fontsize=8.5, color="#475569"];',
-        '  __start [shape=none, label="START", fontcolor="#059669", fontsize=9.5];',
-        f'  __start -> D{d.start_state} [color="#059669", penwidth=2.2];',
-    ]
-
-    for q in sorted(d.states):
-        if q in d.accept_states:
-            acc = d.accept_states[q]
-            fc, ec = cat_colors.get(acc.category, ("#ECFDF5", "#059669"))
-            lbl = f"D{q}\\n[{acc.token_name}]"
-            lines.append(
-                f'  D{q} [shape=doublecircle, label="{lbl}", fillcolor="{fc}", color="{ec}", penwidth=2.0, fontsize=8.5];'
-            )
-        elif q == d.start_state:
-            lines.append(f'  D{q} [label="D{q}", fillcolor="#EFF6FF", color="#2563EB", penwidth=2.4];')
-        else:
-            lines.append(f'  D{q} [label="D{q}"];')
-
-    for src, dst, _, lbl in d.compressed_edges():
-        lines.append(f'  D{src} -> D{dst} [label=" {_dot_escape(lbl)} "];')
-
-    lines.append("}")
-    _render_dot("\n".join(lines), out_path, dpi=240)
+    e = [(s_, t_, l_) for s_, t_, _, l_ in d.compressed_edges()]
+    src = _automaton_dot("CalcLang", d.states, d.start_state, d.accept_states, e, "D", {q: str(q) for q in d.states})
+    src = src.replace("rankdir=LR; bgcolor=white; pad=0.15;",
+                      "rankdir=LR; bgcolor=white; pad=0.15; nodesep=0.32; ranksep=0.6; forcelabels=true;")
+    extra = [f'  D{q} [xlabel="{d.accept_states[q].token_name}", fontsize=12];' for q in sorted(d.accept_states)]
+    src = src[: src.rindex("}")] + "\n".join(extra) + "\n}"
+    _render_dot(src, out_path, dpi=250)
 
 
 def fig4_benchmark_comparison() -> None:
-    """Publication-grade dual chart: (a) State Count Reduction across 4-Theorem Pipeline, (b) Compile & 10KB Scan ms."""
+    """(a) Số trạng thái qua từng giai đoạn, (b) thời gian biên dịch và quét 10 KB."""
     presets = ["minilang", "calclang", "minisql"]
-    labels = ["MiniLang\n(39 token)", "CalcLang\n(12 token)", "MiniSQL\n(14 token)"]
-    nfa_counts, eps_free_counts, sub_counts, min_counts = [], [], [], []
-    compile_ms, scan_ms = [], []
-
+    labels = ["MiniLang", "CalcLang", "MiniSQL"]
+    nfa_c, eps_c, sub_c, dir_c, min_c, compile_ms, scan_ms = [], [], [], [], [], [], []
     for pid in presets:
         lex = LexicalAnalyzer.from_preset(pid)
         s = lex.summary_dict()
-        nfa_counts.append(s["nfa_states"])
-        eps_free_counts.append(s["eps_free_nfa_states"])
-        sub_counts.append(s["subset_dfa_states"])
-        min_counts.append(s["minimized_dfa_states"])
+        nfa_c.append(s["nfa_states"]); eps_c.append(s["eps_free_nfa_states"])
+        sub_c.append(s["subset_dfa_states"]); min_c.append(s["minimized_dfa_states"])
+        dir_c.append(len(build_combined_direct_dfa(lex.specs).states))
         compile_ms.append(s["timings_ms"]["total_ms"])
-
         base = PRESETS[pid]["samples"]["valid"]["code"]
         big = (base + "\n") * max(1, 10240 // max(1, len(base)))
         t0 = time.perf_counter()
         lex.scan(big, use_minimized=True, record_traces=False)
         scan_ms.append((time.perf_counter() - t0) * 1000.0)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.3), dpi=300)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 3.9), dpi=250, gridspec_kw={"width_ratios": [1.5, 1]})
     x = np.arange(len(labels))
-    w = 0.20
+    series = [("ε-NFA", nfa_c), ("NFA khử ε", eps_c), ("Subset DFA", sub_c), ("Min-DFA", min_c)]
+    if all(dir_c):
+        series.insert(3, ("Direct DFA", dir_c))
+    grays = ["0.15", "0.4", "0.6", "0.8", "1.0"][: len(series)]
+    hatches = ["", "", "", "", "///"][: len(series)]
+    w = 0.8 / len(series)
+    for i, ((name, vals), g, h) in enumerate(zip(series, grays, hatches)):
+        bars = ax1.bar(x + (i - (len(series) - 1) / 2) * w, vals, w, label=name, color=g, edgecolor="black", lw=0.6, hatch=h)
+        for b in bars:
+            ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.5, str(int(b.get_height())), ha="center", va="bottom", fontsize=7.5)
+    ax1.set_xticks(x, labels)
+    ax1.set_ylabel("Số trạng thái")
+    ax1.set_ylim(0, max(nfa_c) * 1.15)
+    ax1.legend(frameon=False, fontsize=8.5, ncol=2)
+    ax1.set_title("(a)", fontsize=11, y=-0.2)
 
-    b1 = ax1.bar(x - 1.5 * w, nfa_counts, width=w, label="ε-NFA (ĐL 3)", color="#60A5FA", edgecolor="#1D4ED8", lw=0.8)
-    b2 = ax1.bar(x - 0.5 * w, eps_free_counts, width=w, label="NFA khử ε (ĐL 2)", color="#A78BFA", edgecolor="#6D28D9", lw=0.8)
-    b3 = ax1.bar(x + 0.5 * w, sub_counts, width=w, label="Subset DFA (ĐL 1)", color="#FBBF24", edgecolor="#B45309", lw=0.8)
-    b4 = ax1.bar(x + 1.5 * w, min_counts, width=w, label="Min-DFA (Moore/Hopcroft)", color="#34D399", edgecolor="#047857", lw=0.8)
-
-    for bars in (b1, b2, b3, b4):
-        for bar in bars:
-            h = bar.get_height()
-            ax1.text(bar.get_x() + bar.get_width() / 2, h + 2.2, f"{int(h)}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0F172A")
-
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=9.5, fontweight="bold")
-    ax1.set_ylabel("Số lượng trạng thái (States)", fontsize=9.5, fontweight="bold")
-    ax1.set_title("(a) Số trạng thái qua các giai đoạn Chương 3.1", fontsize=10.5, fontweight="bold", color="#1E3A8A", pad=10)
-    ax1.set_ylim(0, max(nfa_counts) * 1.18)
-    ax1.grid(axis="y", linestyle="--", alpha=0.4)
-    ax1.legend(frameon=True, fontsize=8.0, ncol=2)
-
-    w2 = 0.32
-    c1 = ax2.bar(x - w2 / 2, compile_ms, width=w2, label="Biên dịch toàn pipeline (ms)", color="#818CF8", edgecolor="#4338CA", lw=0.8)
-    c2 = ax2.bar(x + w2 / 2, scan_ms, width=w2, label="Quét 10 KB mã nguồn (ms)", color="#FB7185", edgecolor="#BE123C", lw=0.8)
-
-    for bars in (c1, c2):
-        for bar in bars:
-            h = bar.get_height()
-            ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.35, f"{h:.1f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color="#0F172A")
-
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=9.5, fontweight="bold")
-    ax2.set_ylabel("Thời gian thực thi (ms)", fontsize=9.5, fontweight="bold")
-    ax2.set_title("(b) Thời gian biên dịch Automata & tốc độ quét 10 KB", fontsize=10.5, fontweight="bold", color="#1E3A8A", pad=10)
-    ax2.set_ylim(0, max(max(compile_ms), max(scan_ms)) * 1.24)
-    ax2.grid(axis="y", linestyle="--", alpha=0.4)
-    ax2.legend(frameon=True, fontsize=8.5)
-
-    plt.tight_layout(pad=1.2)
-    plt.savefig(FIG_DIR / "fig4_benchmark_comparison.png", dpi=300, bbox_inches="tight", facecolor="white")
+    w2 = 0.35
+    for off, vals, name, g in ((-w2 / 2, compile_ms, "Biên dịch", "0.3"), (w2 / 2, scan_ms, "Quét 10 KB", "0.8")):
+        bars = ax2.bar(x + off, vals, w2, label=name, color=g, edgecolor="black", lw=0.6)
+        for b in bars:
+            ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.5, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=7.5)
+    ax2.set_xticks(x, labels)
+    ax2.set_ylabel("Thời gian (ms)")
+    ax2.set_ylim(0, max(compile_ms + scan_ms) * 1.2)
+    ax2.legend(frameon=False, fontsize=8.5)
+    ax2.set_title("(b)", fontsize=11, y=-0.2)
+    for ax in (ax1, ax2):
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "fig4_benchmark_comparison.png", dpi=250, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
 
 def fig5_direct_dfa_slide46() -> None:
-    """Render the Direct DFA for UEH Slide 46-57 example (a|ba)(a|b)*ba via Graphviz."""
+    """Direct DFA của (a|ba)(a|b)*ba# (ví dụ Slide 46–57 Chương 3.1), mỗi trạng thái ghi tập vị trí."""
     out_path = FIG_DIR / "fig5_direct_dfa_slide46.png"
     if not DOT_BIN and out_path.exists():
-        print("  [INFO] Graphviz `dot` not in PATH; keeping existing fig5_direct_dfa_slide46.png")
+        print("  [INFO] Không tìm thấy Graphviz `dot`; giữ nguyên fig5_direct_dfa_slide46.png")
         return
-    res = build_direct_dfa("(a|ba)(a|b)*ba", "SLIDE46")
-    d = res.dfa
-    lines = [
-        'digraph DirectSlide46 {',
-        '  rankdir=LR; bgcolor="white"; pad="0.25"; nodesep="0.45"; ranksep="0.65";',
-        '  labelloc="t"; fontname="DejaVu Sans"; fontsize=12;',
-        '  label="Direct RE → DFA cho r = (a|ba)(a|b)*ba# (5 trạng thái tối giản, khớp Slide 55-57 Chương 3.1)";',
-        '  node [fontname="DejaVu Sans", fontsize=10, shape=circle, style=filled, fillcolor="#FFFFFF", color="#334155", penwidth=1.6];',
-        '  edge [fontname="DejaVu Sans Mono", fontsize=10, color="#334155"];',
-        '  __start [shape=none, label="start", fontcolor="#059669"];',
-        f'  __start -> D{d.start_state} [color="#059669", penwidth=2.0];',
-    ]
-    names = ["A", "B", "C", "D", "E", "F", "G"]
-    for q in sorted(d.states):
+    d = build_direct_dfa("(a|ba)(a|b)*ba", "SLIDE46").dfa
+    names = "ABCDEFG"
+    labels = {}
+    for q in d.states:
         sub = "{" + ",".join(str(x) for x in d.state_subsets.get(q, [])) + "}"
-        tag = f"{names[q]}\\n{sub}" if q < len(names) else f"D{q}\\n{sub}"
-        if q in d.accept_states:
-            lines.append(f'  D{q} [shape=doublecircle, label="{tag}", fillcolor="#ECFDF5", color="#059669", penwidth=2.0];')
-        elif q == d.start_state:
-            lines.append(f'  D{q} [label="{tag}", fillcolor="#EFF6FF", color="#2563EB", penwidth=2.0];')
-        else:
-            lines.append(f'  D{q} [label="{tag}"];')
-
-    for src, dst, _, lbl in d.compressed_edges():
-        lines.append(f'  D{src} -> D{dst} [label=" {_dot_escape(lbl)} ", penwidth=1.6];')
-    lines.append("}")
-    _render_dot("\n".join(lines), out_path, dpi=260)
+        labels[q] = f"{names[q] if q < len(names) else q}\x00{sub}"
+    e = [(s_, t_, l_) for s_, t_, _, l_ in d.compressed_edges()]
+    src = _automaton_dot("Direct", d.states, d.start_state, d.accept_states, e, "D", labels)
+    _render_dot(src, out_path, dpi=260)
 
 
 if __name__ == "__main__":
-    print("Generating high-DPI figures into:", FIG_DIR)
-    fig1_architecture_pipeline()
-    print("  [OK] fig1_architecture_pipeline.png")
-    fig2_slide38_pipeline()
-    print("  [OK] fig2_slide38_pipeline.png")
-    fig3_calclang_combined_dfa()
-    print("  [OK] fig3_calclang_combined_dfa.png")
-    fig4_benchmark_comparison()
-    print("  [OK] fig4_benchmark_comparison.png")
-    fig5_direct_dfa_slide46()
-    print("  [OK] fig5_direct_dfa_slide46.png")
-    print("All figures generated successfully!")
+    print("Vẽ hình vào:", FIG_DIR)
+    for fn in (fig1_architecture_pipeline, fig2_slide38_pipeline, fig3_calclang_combined_dfa,
+               fig4_benchmark_comparison, fig5_direct_dfa_slide46):
+        fn()
+        print("  [OK]", fn.__name__)
